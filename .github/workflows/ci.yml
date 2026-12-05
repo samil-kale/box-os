@@ -7,17 +7,20 @@ on:
         required: true
         type: boolean
   pull_request:
+  push:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # create releases
     container:
       image: ghcr.io/anzz1/miyoomini-toolchain:latest
       options: --user root
     steps:
     - name: Checkout repository
       id: checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v7
       with:
         submodules: recursive
     - name: Build
@@ -36,30 +39,43 @@ jobs:
         echo "DOT_JOB_SUMMARY<<$EOF" >> "$GITHUB_ENV" && \
         cat "$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV" && \
         echo "$EOF" >> "$GITHUB_ENV"
+    - name: Upload build
+      id: upload_build
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ env.DOT_RELEASE_NAME }}
+        path: ./releases/*.zip
+        if-no-files-found: error
     - name: Create release
       id: create_release
       if: ${{ github.event.inputs.create_release == 'true' }}
-      uses: anzz1/action-create-release@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      uses: actions/github-script@v9
       with:
-        tag_name: ${{ env.DOT_RELEASE_TAG }}
-        release_name: ${{ env.DOT_RELEASE_NAME }}
-        body: ${{ env.DOT_JOB_SUMMARY }}
+        github-token: ${{secrets.GITHUB_TOKEN}}
+        script: |
+          const release = await github.rest.repos.createRelease({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            tag_name: process.env.DOT_RELEASE_TAG,
+            target_commitish: context.sha,
+            name: process.env.DOT_RELEASE_NAME,
+            body: process.env.DOT_JOB_SUMMARY
+          });
+          return release.data.id;
     - name: Upload release
       id: upload_release
       if: ${{ github.event.inputs.create_release == 'true' }}
-      uses: actions/github-script@v3
+      uses: actions/github-script@v9
       with:
         github-token: ${{secrets.GITHUB_TOKEN}}
         script: |
           const path = require('path');
           const fs = require('fs');
-          const release_id = '${{ steps.create_release.outputs.id }}';
+          const release_id = '${{ steps.create_release.outputs.result }}';
           for (let file of await fs.readdirSync('./releases')) {
             if (path.extname(file) === '.zip') {
               console.log('uploadReleaseAsset', file);
-              await github.repos.uploadReleaseAsset({
+              await github.rest.repos.uploadReleaseAsset({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 release_id: release_id,
