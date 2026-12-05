@@ -1,1 +1,3 @@
 * text=auto
+# patches must keep the line endings of the files they apply to
+*.patch -text
