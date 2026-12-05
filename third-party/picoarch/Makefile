@@ -42,22 +42,24 @@ fake-08_CORE = fake08_libretro_miyoomini.so
 fake-08_REVISION = 6279216964e351409201e987653e3d708fd4ad78
 
 nxengine_REPO = https://github.com/libretro/nxengine-libretro
+nxengine_REVISION = 1f371e51c7a19049e00f4364cbe9c68ca08b303a # known good revision
 
 mednafen_supafaust_REPO = https://github.com/libretro/supafaust
-# mednafen_supafaust_REVISION = 75c658cce454e58ae04ea252f53a31c60d61548e # known good revision
+mednafen_supafaust_REVISION = 75c658cce454e58ae04ea252f53a31c60d61548e # known good revision
 
 snes9x2005_plus_REPO = https://github.com/libretro/snes9x2005
 snes9x2005_plus_FLAGS = USE_BLARGG_APU=1
 
 beetle-pce-fast_REPO = https://github.com/libretro/beetle-pce-fast-libretro
 beetle-pce-fast_CORE = mednafen_pce_fast_libretro.so
+beetle-pce-fast_REVISION = c7d3c17ce7aafc71ff58914d2dd0a5be30df11d1 # known good revision
 
 beetle-vb_REPO = https://github.com/libretro/beetle-vb-libretro
 beetle-vb_CORE = mednafen_vb_libretro.so
 
 beetle-ngp_REPO = https://github.com/libretro/beetle-ngp-libretro
 beetle-ngp_CORE = mednafen_ngp_libretro.so
-# beetle-ngp_REVISION = 65460e3a9ad529f6901caf669abbda11f437ab55 # known good revision
+beetle-ngp_REVISION = 65460e3a9ad529f6901caf669abbda11f437ab55 # known good revision
 
 beetle-supergrafx_REPO = https://github.com/libretro/beetle-supergrafx-libretro
 beetle-supergrafx_CORE = mednafen_supergrafx_libretro.so
@@ -77,24 +79,27 @@ fbalpha2012_cps2_REVISION = 0fb34a633119ea3119532a03d79f6f2687ab5e52
 
 fceumm_REPO = https://github.com/libretro/libretro-fceumm
 fceumm_MAKEFILE = Makefile.libretro
-# fceumm_REVISION = 154ee559c0d5c592d2f5fc06380b94b7516ab899 # known good revision
+fceumm_REVISION = ad2c71d8b6ce1f7b99b2d4cade3bd139b67f3efa # known good revision
 
 fmsx_REPO = https://github.com/libretro/fmsx-libretro
 
 gambatte_REPO = https://github.com/libretro/gambatte-libretro
-# gambatte_REVISION = 9574b6ef5961dcadc3fb5601779b673147515073 # known good revision
+gambatte_REVISION = 90701d6e5d68d31ead49f92f222c144c44a2645c # known good revision
+
+gpsp_REVISION = 7f07da9ade8e0654d8579edaf868002719941d11 # known good revision
 
 snes9x_REPO = https://github.com/libretro/snes9x
 
 gme_REPO = https://github.com/libretro/libretro-gme
 
 mame2000_REPO = https://github.com/libretro/mame2000-libretro
-# mame2000_REVISION = 720b8ad4cbd76abd57b9aeced9ba541dc8476f7f # known good revision
+mame2000_REVISION = 720b8ad4cbd76abd57b9aeced9ba541dc8476f7f # known good revision
 
 mame2003_plus_REPO = https://github.com/libretro/mame2003-plus-libretro
 
 pcsx_rearmed_MAKEFILE = Makefile.libretro
 pcsx_rearmed_REPO = https://github.com/anzz1/pcsx_rearmed
+pcsx_rearmed_REVISION = 1ebc39a15e11f794548bb8c377c57bd2129550e3 # known good revision
 
 picodrive_REPO = https://github.com/irixxxx/picodrive
 picodrive_MAKEFILE = Makefile.libretro
@@ -113,7 +118,7 @@ quicknes_REPO = https://github.com/libretro/QuickNES_Core
 
 smsplus-gx_MAKEFILE = Makefile.libretro
 smsplus-gx_CORE = smsplus_libretro.so
-# smsplus-gx_REVISION = 60af17ddb2231ba98f4ed1203e2a2f58d08ea088 # known good revision
+smsplus-gx_REVISION = 60af17ddb2231ba98f4ed1203e2a2f58d08ea088 # known good revision
 
 genesis-plus-gx_MAKEFILE = Makefile.libretro
 genesis-plus-gx_CORE = genesis_plus_gx_libretro.so
@@ -129,7 +134,7 @@ mgba_sgb_FLAGS = TARGET_NAME=mgba_sgb
 mgba_sgb_REVISION = 5d48e0744059ebf38a4e937b256ffd5df4e0d103
 
 xrick_REPO = https://github.com/libretro/xrick-libretro
-# xrick_REVISION = c433c1080409fefcfb69d66dc6416967ff5f6735 # known good version
+xrick_REVISION = c433c1080409fefcfb69d66dc6416967ff5f6735 # known good version
 
 ifeq ($(platform), trimui)
 	OBJS += source/plat_trimui.o
