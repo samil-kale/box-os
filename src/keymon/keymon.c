@@ -8,6 +8,8 @@
 #include <fcntl.h>
 #include <dirent.h>
 #include <linux/input.h>
+#include <linux/i2c.h>
+#include <linux/i2c-dev.h>
 
 #include <msettings.h>
 
@@ -64,12 +66,11 @@
 //#define IOCTL_SAR_SET_CHANNEL_READ_VALUE     _IO(SARADC_IOC_MAGIC, 1)
 
 //static SAR_ADC_CONFIG_READ  adc_config = {0,0};
-//static int is_charging = 0;
-//static int eased_charge = 0;
+static int is_charging = 0;
+static int eased_charge = 0;
 //static int sar_fd = 0;
 static struct input_event	ev;
 static int input_fd = 0;
-static int bat_fd = 0;
 static pthread_t adc_pt;
 
 int exists(const char* path) {
@@ -86,34 +87,133 @@ void quit(int exitcode) {
 
 	if (input_fd > 0) close(input_fd);
 	//if (sar_fd > 0) close(sar_fd);
-	if (bat_fd > 0) close(bat_fd);
 	exit(exitcode);
 }
 
-void checkAXP() {
-	// Code adapted from OnionOS
-	const char *cmd = "cd /customer/app/ ; ./axp_test";
-	FILE *fp;
-	fp = popen(cmd, "r");
-	if (fp) {
-		int battery_number = 0;
-		int charge_number = 0;
-		if (fscanf(fp, "{\"battery\":%d, \"voltage\":%*d, \"charging\":%d}", &battery_number, &charge_number) == 2 &&
-				battery_number <= 100) {
-			char value[4];
-			sprintf(value, "%d", battery_number);
-			write(bat_fd, value, (battery_number == 100 ? 3 : (battery_number >= 10 ? 2 : 1)));
-			lseek(bat_fd, 0, 0);
-			if (exists("/tmp/charging")) {
-				if (charge_number != 3) {
-					unlink("/tmp/charging");
-				}
-			} else if (charge_number == 3) {
-				touch("/tmp/charging");
-			}
+static void putInt(const char* path, int i) {
+	int fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0666);
+	if (fd<0) return;
+
+	char buffer[16];
+	int len = snprintf(buffer, sizeof(buffer), "%d", i);
+	if (len>0) write(fd, buffer, len);
+	close(fd);
+}
+
+//	mmplus axp223 (adapted from MinUI)
+#define	AXPDEV	"/dev/i2c-1"
+#define	AXPID	(0x34)
+
+//	AXP223 registers
+//		00 .. bit2: battery current direction 0: discharging, 1: charging
+//		78 .. battery voltage bit11-4, 79 .. bit3-0 (1.1mV per LSB)
+//		B9 .. bit7: fuel gauge result valid, bit6-0: battery percentage
+#define AXP_PWR_STATUS	0x00
+#define AXP_BATT_V_H	0x78
+#define AXP_BATT_V_L	0x79
+#define AXP_FG_RES		0xB9
+
+static int axp_read(unsigned char address) {
+	struct i2c_msg msg[2];
+	struct i2c_rdwr_ioctl_data packets;
+	unsigned char val;
+	int ret;
+	int fd = open(AXPDEV, O_RDWR);
+	if (fd<0) return -1;
+	ioctl(fd, I2C_TIMEOUT, 5);
+	ioctl(fd, I2C_RETRIES, 1);
+
+	msg[0].addr = AXPID;
+	msg[0].flags = 0;
+	msg[0].len = 1;
+	msg[0].buf = &address;
+	msg[1].addr = AXPID;
+	msg[1].flags = I2C_M_RD;
+	msg[1].len = 1;
+	msg[1].buf = &val;
+
+	packets.nmsgs = 2;
+	packets.msgs = &msg[0];
+	ret = ioctl(fd, I2C_RDWR, &packets);
+
+	close(fd);
+	if (ret<0) return -1;
+	return val;
+}
+
+//	li-ion discharge curve (from OnionOS batmon)
+static const struct {
+	int voltage; // mV
+	int percentage;
+} voltage_curve[] = {
+	{4200,100}, {4130,95}, {4060,90}, {4020,85}, {3990,80}, {3950,75}, {3920,70},
+	{3880, 65}, {3850,60}, {3810,55}, {3780,50}, {3740,45}, {3710,40}, {3670,35},
+	{3640, 30}, {3560,25}, {3490,20}, {3420,15}, {3300,10}, {3140, 5}, {3000, 0},
+};
+
+static int voltageToPercentage(int voltage) {
+	int count = sizeof(voltage_curve) / sizeof(voltage_curve[0]);
+	if (voltage>=voltage_curve[0].voltage) return 100;
+	for (int i=1; i<count; i++) {
+		if (voltage>voltage_curve[i].voltage) {
+			// interpolate between curve points i and i-1
+			int dv = voltage_curve[i-1].voltage - voltage_curve[i].voltage;
+			int dp = voltage_curve[i-1].percentage - voltage_curve[i].percentage;
+			return voltage_curve[i].percentage + (voltage - voltage_curve[i].voltage) * dp / dv;
 		}
-		pclose(fp);
 	}
+	return 0;
+}
+
+//	returns the battery percentage (0-100) or -1 if the AXP could not be read
+static int getCharge(void) {
+	int fg_res = axp_read(AXP_FG_RES);
+	if (fg_res<0) return -1;
+
+	// use the fuel gauge only when it flags its result as valid (like linux axp20x_battery)
+	if (fg_res & 0x80) {
+		int percentage = fg_res & 0x7F;
+		return percentage>100 ? 100 : percentage;
+	}
+
+	// otherwise estimate the percentage from the battery voltage
+	int high = axp_read(AXP_BATT_V_H);
+	int low = axp_read(AXP_BATT_V_L);
+	if (high<0 || low<0) return -1;
+	int voltage = ((high << 4) | (low & 0x0F)) * 11 / 10; // mV
+	if (voltage==0) return -1; // no voltage reading
+	return voltageToPercentage(voltage);
+}
+
+void checkAXP() {
+	int status = axp_read(AXP_PWR_STATUS);
+	if (status<0) return;
+
+	int was_charging = is_charging;
+	is_charging = (status & 0x04) > 0;
+	if (exists("/tmp/charging")) {
+		if (!is_charging) unlink("/tmp/charging");
+	} else if (is_charging) {
+		touch("/tmp/charging");
+	}
+
+	int current_charge = getCharge();
+	if (current_charge<0) return;
+
+	// ease towards the current charge to smooth out jumps (like MinUI)
+	static int first_run = 1;
+	if (first_run || (was_charging && !is_charging)) {
+		first_run = 0;
+		eased_charge = current_charge;
+	}
+	else if (eased_charge<current_charge) {
+		eased_charge += 1;
+	}
+	else if (eased_charge>current_charge) {
+		eased_charge -= 1;
+	}
+
+	putInt("/tmp/battery", eased_charge);
 }
 
 static void* runAXP(void *arg) {
@@ -125,8 +225,6 @@ static void* runAXP(void *arg) {
 }
 
 int main (int argc, char *argv[]) {
-	bat_fd = open("/tmp/battery", O_CREAT | O_WRONLY | O_TRUNC, 0666);
-	if (bat_fd < 0) ERROR("Failed to open /tmp/battery");
 	checkAXP();
 	pthread_create(&adc_pt, NULL, &runAXP, NULL);
 

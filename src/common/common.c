@@ -10,6 +10,8 @@
 
 #include <sys/socket.h>
 #include <sys/ioctl.h>
+#include <linux/i2c.h>
+#include <linux/i2c-dev.h>
 #include <net/if.h>
 #include <arpa/inet.h>
 
@@ -835,26 +837,53 @@ int isCharging(void) {
 	return exists("/tmp/charging");
 }
 
-int isCharging_rt(void) {
-	// Code adapted from OnionOS
-	const char *cmd = "cd /customer/app/ ; ./axp_test";
-	int charge_number = 0;
+//	mmplus axp223 (adapted from MinUI)
+#define	AXPDEV	"/dev/i2c-1"
+#define	AXPID	(0x34)
 
-	FILE *fp;
-	fp = popen(cmd, "r");
-	if (fp) {
-		if (fscanf(fp, "{\"battery\":%*d, \"voltage\":%*d, \"charging\":%d}", &charge_number) == 1) {
-			if (exists("/tmp/charging")) {
-				if (charge_number != 3) {
-					unlink("/tmp/charging");
-				}
-			} else if (charge_number == 3) {
-				touch("/tmp/charging");
-			}
-		}
-		pclose(fp);
+//	AXP223 registers
+//		00 .. bit2: battery current direction 0: discharging, 1: charging
+#define AXP_PWR_STATUS	0x00
+
+static int axp_read(unsigned char address) {
+	struct i2c_msg msg[2];
+	struct i2c_rdwr_ioctl_data packets;
+	unsigned char val;
+	int ret;
+	int fd = open(AXPDEV, O_RDWR);
+	if (fd<0) return -1;
+	ioctl(fd, I2C_TIMEOUT, 5);
+	ioctl(fd, I2C_RETRIES, 1);
+
+	msg[0].addr = AXPID;
+	msg[0].flags = 0;
+	msg[0].len = 1;
+	msg[0].buf = &address;
+	msg[1].addr = AXPID;
+	msg[1].flags = I2C_M_RD;
+	msg[1].len = 1;
+	msg[1].buf = &val;
+
+	packets.nmsgs = 2;
+	packets.msgs = &msg[0];
+	ret = ioctl(fd, I2C_RDWR, &packets);
+
+	close(fd);
+	if (ret<0) return -1;
+	return val;
+}
+
+int isCharging_rt(void) {
+	int status = axp_read(AXP_PWR_STATUS);
+	if (status<0) return 0;
+
+	int is_charging = (status & 0x04) > 0;
+	if (exists("/tmp/charging")) {
+		if (!is_charging) unlink("/tmp/charging");
+	} else if (is_charging) {
+		touch("/tmp/charging");
 	}
-	return (charge_number == 3);
+	return is_charging;
 }
 
 #define GOVERNOR_PATH "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
