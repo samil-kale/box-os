@@ -135,6 +135,7 @@ int main(void) {
 			if (t>=10000) screenOff(); // Dim screen after 10 sec
 		}
 		else if (t>=30000) break; // Shutdown after 30 sec (MMP can charge while off)
+		usleep(100000); // don't keep the cpu busy while charging
 	}
 
 	memset(fb0_map, 0, map_size); // clear screen
