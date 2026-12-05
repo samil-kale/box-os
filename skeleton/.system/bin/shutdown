@@ -1,0 +1,61 @@
+#!/bin/sh
+
+flawless_victory() {
+	r=0
+	for p in $1; do
+		if [ -d "/proc/$p" ] && [ $p -ne $$ ]; then
+			kill $2 $p
+			r=1
+		fi
+	done
+	return $r
+}
+
+fatality() {
+	c=0
+	while [ $c -lt 5 ]; do
+		pids=$(fuser -m /mnt/SDCARD)
+		if flawless_victory "$pids" $1; then
+			return
+		fi
+		sleep 0.1
+		c=$((c+1))
+	done
+}
+
+if [ "$0" = "/tmp/_shutdown" ]; then
+	killall telnetd ftpd tcpsvd main keymon MainUI updater runtime.sh launch.sh
+	fatality
+	sync
+	umount -r /mnt/SDCARD
+	killall -9 telnetd ftpd tcpsvd main keymon MainUI updater runtime.sh launch.sh
+	fatality -9
+	sync
+	umount -r /mnt/SDCARD
+	umount /mnt/SDCARD
+	while true; do
+		sync
+		if [ "$1" = "-r" ]; then
+			reboot
+		else
+			poweroff
+		fi
+		sleep 10
+	done
+fi
+export LD_PRELOAD=
+export LD_LIBRARY_PATH=/lib
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export HOME=/
+if [ ! -z "$DATETIME_PATH" ]; then
+	date -u +%s > "$DATETIME_PATH"
+fi
+rm -f /tmp/miniui_exec /tmp/next
+sync
+if [ ! -f /tmp/_shutdown ]; then
+	cp -f /mnt/SDCARD/.system/bin/shutdown /tmp/_shutdown
+fi
+pgrep -f /tmp/_shutdown || (set -m; /tmp/_shutdown $1 </dev/null >/dev/null 2>&1 &) 
+while true; do
+	sleep 10
+done
