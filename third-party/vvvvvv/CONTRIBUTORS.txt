@@ -1,0 +1,16 @@
+Contributors
+------------
+
+(Ordered alphabetically by last name.)
+
+* Christoph Böhmwalder (@chrboe)
+* Charlie Bruce (@charliebruce)
+* Brian Callahan (@ibara)
+* Daniel Lee (@ddm999)
+* Elliott Saltar (@eboyblue3)
+* Marvin Scholz (@ePirat)
+* Elijah Stone
+* Info Teddy (@InfoTeddy)
+* Emmanuel Vadot (@evadot)
+* Rémi Verschelde (@akien-mga)
+* viri (viri.me)

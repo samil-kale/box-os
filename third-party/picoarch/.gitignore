@@ -1,0 +1,9 @@
+*.o
+*.so
+.DS_Store
+picoarch
+/pkg
+/profile
+/system
+/cores
+/output

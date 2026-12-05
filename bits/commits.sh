@@ -16,10 +16,7 @@ update() {
     done
 }
 
-cd ./third-party
-update *
-
-cd ./picoarch/cores
+cd ./third-party/picoarch/cores
 update *
 
 echo "--------"
