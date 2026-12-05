@@ -479,6 +479,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	unsigned long setting_start = 0;
 	unsigned long cancel_start = SDL_GetTicks();
 	int was_charging = isCharging();
+	int was_charge = getInt("/tmp/battery");
 	unsigned long charge_start = SDL_GetTicks();
 	unsigned long power_start = 0;
 	while (!quit) {
@@ -609,8 +610,10 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		#define kChargeDelay 1000
 		if (dirty || now-charge_start>=kChargeDelay) {
 			int is_charging = isCharging();
-			if (was_charging!=is_charging) {
+			int charge = getInt("/tmp/battery");
+			if (was_charging!=is_charging || was_charge!=charge) {
 				was_charging = is_charging;
+				was_charge = charge;
 				dirty = 1;
 			}
 			charge_start = now;

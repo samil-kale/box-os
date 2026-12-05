@@ -1560,6 +1560,7 @@ int main (int argc, char *argv[]) {
 	Input_reset();
 	int dirty = 1;
 	int was_charging = isCharging();
+	int was_charge = getInt("/tmp/battery");
 	unsigned long charge_start = SDL_GetTicks();
 	int show_version = 0;
 	int show_setting = 0; // 1=brightness,2=volume
@@ -1765,11 +1766,17 @@ int main (int argc, char *argv[]) {
 		if (Input_anyPressed()) cancel_start = now;
 
 		#define kChargeDelay 1000
+		int charge_changed = 0;
 		if (dirty || now-charge_start>=kChargeDelay) {
 			int is_charging = isCharging();
 			if (was_charging!=is_charging) {
 				was_charging = is_charging;
 				dirty = 1;
+			}
+			int charge = getInt("/tmp/battery");
+			if (was_charge!=charge) {
+				was_charge = charge;
+				charge_changed = 1;
 			}
 			charge_start = now;
 		}
@@ -1800,6 +1807,7 @@ int main (int argc, char *argv[]) {
 		}
 
 		int was_dirty = dirty; // dirty list (not including settings/battery)
+		if (charge_changed) dirty = 1;
 
 		int old_setting = show_setting;
 		int old_value = setting_value;
