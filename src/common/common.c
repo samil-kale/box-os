@@ -332,7 +332,7 @@ int getInt(char* path) {
 }
 void putInt(char* path, int value) {
 	char buffer[8];
-	sprintf(buffer, "%d", value);
+	snprintf(buffer, sizeof(buffer), "%d", value);
 	putFile(path, buffer);
 }
 
@@ -371,7 +371,7 @@ static SDL_Surface* hw_volume_mute;
 static SDL_Surface* hw_brightness;
 void GFX_init(void) {
 	char font_path[256];
-	sprintf(font_path, "%s/%s", Paths.resDir, "BPreplayBold-unhinted.otf");
+	snprintf(font_path, sizeof(font_path), "%s/%s", Paths.resDir, "BPreplayBold-unhinted.otf");
 	
 	TTF_Init();
 	font_t = TTF_OpenFont(font_path, Screen.font.tiny_size);
@@ -408,7 +408,7 @@ void GFX_ready(void) {
 }
 SDL_Surface* GFX_loadImage(char* path) {
 	static char full_path[256];
-	sprintf(full_path, "%s/%s", Paths.resDir, path);
+	snprintf(full_path, sizeof(full_path), "%s/%s", Paths.resDir, path);
 	
 	SDL_Surface* image = IMG_Load(full_path);
 	if (!image) printf("IMG_Load: %s\n", IMG_GetError());
@@ -786,7 +786,7 @@ static void signalProcess(char* name, int sig) { // like killall -s
 		
 		// getFile() can't read it, files in /proc report a size of 0
 		char comm_path[64];
-		sprintf(comm_path, "/proc/%i/comm", pid);
+		snprintf(comm_path, sizeof(comm_path), "/proc/%i/comm", pid);
 		FILE* file = fopen(comm_path, "r");
 		if (!file) continue;
 		char comm[32];
@@ -921,7 +921,7 @@ void powerOff(void) {
 
 int isWifiOn(void) {
 	static char full_path[256];
-	sprintf(full_path, "%s/%s", Paths.userdataDir, ".wifi/wifi_on.txt");
+	snprintf(full_path, sizeof(full_path), "%s/%s", Paths.userdataDir, ".wifi/wifi_on.txt");
 	return exists(full_path);
 }
 

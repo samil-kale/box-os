@@ -23,7 +23,7 @@ endif
 CC = $(CROSS_COMPILE)gcc
 LIBS = -lSDL -lSDL_image -lSDL_ttf
 
-CFLAGS += -Wall -marm -march=armv7ve+simd -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
+CFLAGS += -Wall -Wno-format-truncation -marm -march=armv7ve+simd -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
 CFLAGS += -flto -fipa-pta -fipa-ra -ftree-vectorize -ffast-math -funsafe-math-optimizations
 CFLAGS += -fno-math-errno -fno-unwind-tables -fno-asynchronous-unwind-tables -std=gnu99
 CFLAGS += $(LIBS)

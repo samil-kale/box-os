@@ -51,7 +51,7 @@ int main(int argc , char* argv[]) {
 	if (!path) return 0;
 	
 	char str[kTextBoxMaxRows*kTextLineLength];
-	strncpy(str,argv[1],kTextBoxMaxRows*kTextLineLength);
+	snprintf(str, sizeof(str), "%s", argv[1]);
 	
 	int fb0_fd = open("/dev/fb0", O_RDWR);
 	struct fb_var_screeninfo vinfo;

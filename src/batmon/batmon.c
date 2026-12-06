@@ -105,7 +105,7 @@ int main(void) {
 	memset(fb0_map, 0, map_size); // clear screen
 
 	char charging_path[128];
-	sprintf(charging_path, "%s/charging.png", getenv("RES_PATH"));
+	snprintf(charging_path, sizeof(charging_path), "%s/charging.png", getenv("RES_PATH"));
 	SDL_Surface* img = IMG_Load(charging_path); // 24-bit opaque png
 
 	uint8_t* dst = (uint8_t*)fb0_map; // rgba

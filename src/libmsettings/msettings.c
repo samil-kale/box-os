@@ -40,7 +40,7 @@ static int is_host = 0;
 static int shm_size = sizeof(Settings);
 
 void InitSettings(void) {
-	sprintf(SettingsPath, "%s/msettings.bin", getenv("USERDATA_PATH"));
+	snprintf(SettingsPath, sizeof(SettingsPath), "%s/msettings.bin", getenv("USERDATA_PATH"));
 	
 	shm_fd = shm_open(SHM_KEY, O_RDWR | O_CREAT | O_EXCL, 0644); // see if it exists
 	if (shm_fd==-1 && errno==EEXIST) { // already exists

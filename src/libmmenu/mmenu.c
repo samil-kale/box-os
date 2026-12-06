@@ -171,10 +171,10 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 	strcpy(rom_file, tmp);
 	
 	getEmuName(rom_path, emu_name);
-	sprintf(mmenu_dir, "%s/.mmenu/%s", getenv("USERDATA_PATH"), emu_name);
+	snprintf(mmenu_dir, sizeof(mmenu_dir), "%s/.mmenu/%s", getenv("USERDATA_PATH"), emu_name);
 	mkdir(mmenu_dir, 0755);
 	
-	sprintf(txt_path, "%s/%s.%d.txt", mmenu_dir, rom_file, slot);
+	snprintf(txt_path, sizeof(txt_path), "%s/%s.%d.txt", mmenu_dir, rom_file, slot);
 	
 	// does this game have an m3u?
 	int rom_disc = -1;
@@ -244,7 +244,7 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 					if (exactMatch(disc_path, rom_path)) {
 						rom_disc = total_discs;
 						disc = rom_disc;
-						sprintf(disc_name, "Disc %i", disc+1);
+						snprintf(disc_name, sizeof(disc_name), "Disc %i", disc+1);
 					}
 					total_discs += 1;
 				}
@@ -254,7 +254,7 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 	}
 	
 	// m3u path may change rom_file
-	sprintf(slot_path, "%s/%s.txt", mmenu_dir, rom_file);
+	snprintf(slot_path, sizeof(slot_path), "%s/%s.txt", mmenu_dir, rom_file);
 	if (exists(slot_path)) slot = getInt(slot_path);
 	if (slot==8) slot = 0;
 	
@@ -262,7 +262,7 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 		if (!optional_snapshot) optional_snapshot = SDL_GetVideoSurface();
 
 		char thumb_path[256];
-		sprintf(thumb_path, "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
+		snprintf(thumb_path, sizeof(thumb_path), "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
 	
 		status = kStatusSaveSlot + slot;
 		SDL_Surface* preview = createThumbnail(optional_snapshot);
@@ -270,7 +270,7 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 		if (total_discs) {
 			char* disc_path = disc_paths[disc];
 			putFile(txt_path, disc_path + strlen(base_path));
-			sprintf(thumb_path, "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
+			snprintf(thumb_path, sizeof(thumb_path), "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
 		}
 		SDL_SaveBMP_RW(preview, out, 1);
 		SDL_FreeSurface(preview);
@@ -278,14 +278,14 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 	}
 	else if (requested_state==kRequestLoad) {
 		char save_path[256];
-		sprintf(save_path, save_path_template, slot);
+		snprintf(save_path, sizeof(save_path), save_path_template, slot);
 		
 		if (exists(save_path) && total_discs) {
 			char slot_disc_name[256];
 			getFile(txt_path, slot_disc_name, 256);
 			char slot_disc_path[256];
 			if (slot_disc_name[0]=='/') strcpy(slot_disc_path, slot_disc_name);
-			else sprintf(slot_disc_path, "%s%s", base_path, slot_disc_name);
+			else snprintf(slot_disc_path, sizeof(slot_disc_path), "%s%s", base_path, slot_disc_name);
 			char* disc_path = disc_paths[disc];
 			if (!exactMatch(slot_disc_path, disc_path)) {
 				putFile(kChangeDiscPath, slot_disc_path);
@@ -326,7 +326,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	strcpy(rom_file, tmp);
 	
 	getEmuName(rom_path, emu_name);
-	sprintf(mmenu_dir, "%s/.mmenu/%s", getenv("USERDATA_PATH"), emu_name);
+	snprintf(mmenu_dir, sizeof(mmenu_dir), "%s/.mmenu/%s", getenv("USERDATA_PATH"), emu_name);
 	mkdir(mmenu_dir, 0755);
 
 	// does this game have an m3u?
@@ -397,7 +397,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 					if (exactMatch(disc_path, rom_path)) {
 						rom_disc = total_discs;
 						disc = rom_disc;
-						sprintf(disc_name, "Disc %i", disc+1);
+						snprintf(disc_name, sizeof(disc_name), "Disc %i", disc+1);
 					}
 					total_discs += 1;
 				}
@@ -407,7 +407,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	}
 	
 	// m3u path may change rom_file
-	sprintf(slot_path, "%s/%s.txt", mmenu_dir, rom_file);
+	snprintf(slot_path, sizeof(slot_path), "%s/%s.txt", mmenu_dir, rom_file);
 	getDisplayName(rom_file, rom_name);
 	
 	// cache static elements
@@ -501,7 +501,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 				disc -= 1;
 				if (disc<0) disc += total_discs;
 				dirty = 1;
-				sprintf(disc_name, "Disc %i", disc+1);
+				snprintf(disc_name, sizeof(disc_name), "Disc %i", disc+1);
 			}
 			else if (selected==kItemSave || selected==kItemLoad) {
 				slot -= 1;
@@ -514,7 +514,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 				disc += 1;
 				if (disc==total_discs) disc -= total_discs;
 				dirty = 1;
-				sprintf(disc_name, "Disc %i", disc+1);
+				snprintf(disc_name, sizeof(disc_name), "Disc %i", disc+1);
 			}
 			else if (selected==kItemSave || selected==kItemLoad) {
 				slot += 1;
@@ -524,9 +524,9 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		}
 		
 		if (dirty && state_support && (selected==kItemSave || selected==kItemLoad)) {
-			sprintf(save_path, save_path_template, slot);
-			sprintf(thumb_path, "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
-			sprintf(txt_path, "%s/%s.%d.txt", mmenu_dir, rom_file, slot);
+			snprintf(save_path, sizeof(save_path), save_path_template, slot);
+			snprintf(thumb_path, sizeof(thumb_path), "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
+			snprintf(txt_path, sizeof(txt_path), "%s/%s.%d.txt", mmenu_dir, rom_file, slot);
 		
 			save_exists = exists(save_path);
 			preview_exists = save_exists && exists(thumb_path);
@@ -564,7 +564,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 					if (total_discs) {
 						char* disc_path = disc_paths[disc];
 						putFile(txt_path, disc_path + strlen(base_path));
-						sprintf(thumb_path, "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
+						snprintf(thumb_path, sizeof(thumb_path), "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
 					}
 					SDL_SaveBMP_RW(preview, out, 1);
 					SDL_FreeSurface(preview);
@@ -579,7 +579,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 						getFile(txt_path, slot_disc_name, 256);
 						char slot_disc_path[256];
 						if (slot_disc_name[0]=='/') strcpy(slot_disc_path, slot_disc_name);
-						else sprintf(slot_disc_path, "%s%s", base_path, slot_disc_name);
+						else snprintf(slot_disc_path, sizeof(slot_disc_path), "%s%s", base_path, slot_disc_name);
 						char* disc_path = disc_paths[disc];
 						if (!exactMatch(slot_disc_path, disc_path)) {
 							putFile(kChangeDiscPath, slot_disc_path);
@@ -679,7 +679,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 					}
 					if (exists(txt_path)) unlink(txt_path);
 					if (exists(slot_path) && slot == getInt(slot_path)) unlink(slot_path);
-					sprintf(bmp_path, "%s.bmp", save_path);
+					snprintf(bmp_path, sizeof(bmp_path), "%s.bmp", save_path);
 					if (exists(bmp_path)) unlink(bmp_path);
 				} else {
 					state_delete = 2;

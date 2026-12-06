@@ -28,10 +28,8 @@ int main(int argc , char* argv[]) {
 	// }
 
 	if (argc>1) {
-		char mode[4];
-		strncpy(mode,argv[1],4);
-		any  = !strncmp(mode, "any",  3);
-		only = !strncmp(mode, "only", 4);
+		any  = !strncmp(argv[1], "any",  3);
+		only = !strncmp(argv[1], "only", 4);
 	}
 
 	int ret = 0; // true in shell

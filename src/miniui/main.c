@@ -304,7 +304,7 @@ static Recent* Recent_new(char* path) {
 	Recent* self = malloc(sizeof(Recent));
 
 	char sd_path[256]; // only need to get emu name
-	sprintf(sd_path, "%s%s", Paths.rootDir, path);
+	snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, path);
 
 	char emu_name[256];
 	getEmuName(sd_path, emu_name);
@@ -317,7 +317,7 @@ static Favorite* Favorite_new(char* path) {
 	Favorite* self = malloc(sizeof(Favorite));
 
 	char sd_path[256]; // only need to get emu name
-	sprintf(sd_path, "%s%s", Paths.rootDir, path);
+	snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, path);
 
 	char emu_name[256];
 	getEmuName(sd_path, emu_name);
@@ -424,7 +424,7 @@ static int favHasM3u(char* rom_path, char* m3u_path) {
 	strcpy(dir_name, tmp);
 
 	char buffer[256];
-	sprintf(buffer, "%s%s%s", m3u_path, dir_name, ".m3u");
+	snprintf(buffer, sizeof(buffer), "%s%s%s", m3u_path, dir_name, ".m3u");
 	strcpy(m3u_path, buffer);
 
 	return exists(m3u_path);
@@ -451,7 +451,7 @@ static int editFavorite(char* path) {
 	int has_m3u = favHasM3u(sd_path, m3u_path);
 	
 	char str[12];
-	sprintf(str, "%d", has_m3u);
+	snprintf(str, sizeof(str), "%d", has_m3u);
 	
 	char favorite_path[256];
 	strcpy(favorite_path, has_m3u ? m3u_path : sd_path);
@@ -481,20 +481,20 @@ static int editFavorite(char* path) {
 static int hasEmu(char* emu_name) {
 	// if (exactMatch(emu_name, "PAK")) return 1;
 	char pak_path[256];
-	sprintf(pak_path, "%s/Emus/%s.pak/launch.sh", Paths.paksDir, emu_name);
+	snprintf(pak_path, sizeof(pak_path), "%s/Emus/%s.pak/launch.sh", Paths.paksDir, emu_name);
 	if (exists(pak_path)) return 1;
 
-	sprintf(pak_path, "%s/Emus/%s.pak/launch.sh", Paths.rootDir, emu_name);
+	snprintf(pak_path, sizeof(pak_path), "%s/Emus/%s.pak/launch.sh", Paths.rootDir, emu_name);
 	return exists(pak_path);
 }
 static void getEmuPath(char* emu_name, char* pak_path) {
-	sprintf(pak_path, "%s/Emus/%s.pak/launch.sh", Paths.rootDir, emu_name);
+	snprintf(pak_path, 256, "%s/Emus/%s.pak/launch.sh", Paths.rootDir, emu_name);
 	if (exists(pak_path)) return;
-	sprintf(pak_path, "%s/Emus/%s.pak/launch.sh", Paths.paksDir, emu_name);
+	snprintf(pak_path, 256, "%s/Emus/%s.pak/launch.sh", Paths.paksDir, emu_name);
 }
 static int hasCue(char* dir_path, char* cue_path) { // NOTE: dir_path not rom_path
 	char* tmp = strrchr(dir_path, '/') + 1; // folder name
-	sprintf(cue_path, "%s/%s.cue", dir_path, tmp);
+	snprintf(cue_path, 256, "%s/%s.cue", dir_path, tmp);
 	return exists(cue_path);
 }
 static int hasM3u(char* rom_path, char* m3u_path) { // NOTE: rom_path not dir_path
@@ -558,7 +558,7 @@ static int hasRecents(void) {
 			if (strlen(line)==0) continue; // skip empty lines
 			
 			char sd_path[256];
-			sprintf(sd_path, "%s%s", Paths.rootDir, line);
+			snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, line);
 			if (exists(sd_path)) {
 				if (recents->count<kMaxRecents) {
 					// this logic replaces an existing disc from a multi-disc game with the last used
@@ -627,7 +627,7 @@ static int hasFavorites(void) {
 			if (strlen(line)==0) continue; // skip empty lines
 			
 			char sd_path[256];
-			sprintf(sd_path, "%s%s", Paths.rootDir, line);
+			snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, line);
 			if (exists(sd_path)) {
 				if (favorites->count<kMaxFavorites) {
 					// this logic replaces an existing disc from a multi-disc game with the last used
@@ -690,7 +690,7 @@ static int hasRoms(char* dir_name) {
 	if (!hasEmu(emu_name)) return has;
 	
 	// check for at least one non-hidden file (we're going to assume it's a rom)
-	sprintf(rom_path, "%s/%s/", Paths.romsDir, dir_name);
+	snprintf(rom_path, sizeof(rom_path), "%s/%s/", Paths.romsDir, dir_name);
 	DIR *dh = opendir(rom_path);
 	if (dh!=NULL) {
 		struct dirent *dp;
@@ -719,7 +719,7 @@ static Array* getRoot(void) {
 		struct dirent *dp;
 		char* tmp;
 		char full_path[256];
-		sprintf(full_path, "%s/", Paths.romsDir);
+		snprintf(full_path, sizeof(full_path), "%s/", Paths.romsDir);
 		tmp = full_path + strlen(full_path);
 		Array* emus = Array_new();
 		while((dp = readdir(dh)) != NULL) {
@@ -754,7 +754,7 @@ static Array* getRoot(void) {
 				struct dirent *dp;
 				char* tmp;
 				char full_path[256];
-				sprintf(full_path, "%s/", Paths.collectionsDir);
+				snprintf(full_path, sizeof(full_path), "%s/", Paths.collectionsDir);
 				tmp = full_path + strlen(full_path);
 				Array* collections = Array_new();
 				while((dp = readdir(dh)) != NULL) {
@@ -779,7 +779,7 @@ static Array* getRoot(void) {
 	Array_free(entries); // root now owns entries' entries
 
 	char tools_path[256];
-	sprintf(tools_path, "%s/Tools", Paths.rootDir);
+	snprintf(tools_path, sizeof(tools_path), "%s/Tools", Paths.rootDir);
 	if (!is_simple && exists(tools_path)) Array_push(root, Entry_new(tools_path, kEntryDir));
 
 	return root;
@@ -791,7 +791,7 @@ static Array* getRecents(void) {
 		if (!recent->available) continue;
 		
 		char sd_path[256];
-		sprintf(sd_path, "%s%s", Paths.rootDir, recent->path);
+		snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, recent->path);
 		int type = suffixMatch(".pak", sd_path) ? kEntryPak : kEntryRom; // ???
 		Array_push(entries, Entry_new(sd_path, type));
 	}
@@ -804,7 +804,7 @@ static Array* getFavorites(void) {
 		if (!favorite->available) continue;
 		
 		char sd_path[256];
-		sprintf(sd_path, "%s%s", Paths.rootDir, favorite->path);
+		snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, favorite->path);
 		int type = suffixMatch(".pak", sd_path) ? kEntryPak : kEntryRom; // ???
 		Array_push(entries, Entry_new(sd_path, type));
 	}
@@ -821,7 +821,7 @@ static Array* getCollection(char* path) {
 			if (strlen(line)==0) continue; // skip empty lines
 			
 			char sd_path[256];
-			sprintf(sd_path, "%s%s", Paths.rootDir, line);
+			snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, line);
 			if (exists(sd_path)) {
 				int type = suffixMatch(".pak", sd_path) ? kEntryPak : kEntryRom; // ???
 				Array_push(entries, Entry_new(sd_path, type));
@@ -859,14 +859,14 @@ static Array* getDiscs(char* path){
 			if (strlen(line)==0) continue; // skip empty lines
 			
 			char disc_path[256];
-			sprintf(disc_path, "%s%s", base_path, line);
+			snprintf(disc_path, sizeof(disc_path), "%s%s", base_path, line);
 						
 			if (exists(disc_path)) {
 				disc += 1;
 				Entry* entry = Entry_new(disc_path, kEntryRom);
 				free(entry->name);
 				char name[16];
-				sprintf(name, "Disc %i", disc);
+				snprintf(name, sizeof(name), "Disc %i", disc);
 				entry->name = strdup(name);
 				Array_push(entries, entry);
 			}
@@ -891,7 +891,7 @@ static int getFirstDisc(char* m3u_path, char* disc_path) { // based on getDiscs(
 			trimTrailingNewlines(line);
 			if (strlen(line)==0) continue; // skip empty lines
 			
-			sprintf(disc_path, "%s%s", base_path, line);
+			snprintf(disc_path, 256, "%s%s", base_path, line);
 						
 			if (exists(disc_path)) found = 1;
 			break;
@@ -907,7 +907,7 @@ static void addEntries(Array* entries, char* path) {
 		struct dirent *dp;
 		char* tmp;
 		char full_path[256];
-		sprintf(full_path, "%s/", path);
+		snprintf(full_path, sizeof(full_path), "%s/", path);
 		tmp = full_path + strlen(full_path);
 		while((dp = readdir(dh)) != NULL) {
 			if (hide(dp->d_name)) continue;
@@ -961,7 +961,7 @@ static Array* getEntries(char* path){
 			if (dh!=NULL) {
 				struct dirent *dp;
 				char full_path[256];
-				sprintf(full_path, "%s/", Paths.romsDir);
+				snprintf(full_path, sizeof(full_path), "%s/", Paths.romsDir);
 				tmp = full_path + strlen(full_path);
 				// while loop so we can collate paths, see above
 				while((dp = readdir(dh)) != NULL) {
@@ -1054,7 +1054,7 @@ static void readyResumePath(char* rom_path, int type) {
 	tmp = strrchr(path, '/') + 1;
 	strcpy(rom_file, tmp);
 	
-	sprintf(slot_path, "%s/.mmenu/%s/%s.txt", Paths.userdataDir, emu_name, rom_file); // /.userdata/.mmenu/<EMU>/<romname>.ext.txt
+	snprintf(slot_path, sizeof(slot_path), "%s/.mmenu/%s/%s.txt", Paths.userdataDir, emu_name, rom_file); // /.userdata/.mmenu/<EMU>/<romname>.ext.txt
 	
 	can_resume = exists(slot_path);
 }
@@ -1152,7 +1152,7 @@ static int autoResume(void) {
 	
 	// make sure rom still exists
 	char sd_path[256];
-	sprintf(sd_path, "%s%s", Paths.rootDir, path);
+	snprintf(sd_path, sizeof(sd_path), "%s%s", Paths.rootDir, path);
 	if (!exists(sd_path)) return 0;
 	
 	// make sure emu still exists
@@ -1167,7 +1167,7 @@ static int autoResume(void) {
 	// putFile(kLastPath, Paths.fauxRecentDir); // saveLast() will crash here because top is NULL
 
 	char cmd[256];
-	sprintf(cmd, "'%s' '%s'", escapeSingleQuotes(emu_path), escapeSingleQuotes(sd_path));
+	snprintf(cmd, sizeof(cmd), "'%s' '%s'", escapeSingleQuotes(emu_path), escapeSingleQuotes(sd_path));
 	putFile(kResumeSlotPath, kAutoResumeSlot);
 	queueNext(cmd);
 	return 1;
@@ -1182,7 +1182,7 @@ static void openPak(char* path) {
 	saveLast(path);
 	
 	char cmd[256];
-	sprintf(cmd, "'%s/launch.sh'", escapeSingleQuotes(path));
+	snprintf(cmd, sizeof(cmd), "'%s/launch.sh'", escapeSingleQuotes(path));
 	queueNext(cmd);
 }
 static void openRom(char* path, char* last) {
@@ -1214,7 +1214,7 @@ static void openRom(char* path, char* last) {
 			
 			// get disc for state
 			char disc_path_path[256];
-			sprintf(disc_path_path, "%s/.mmenu/%s/%s.%s.txt", Paths.userdataDir, emu_name, rom_file, slot); // /.userdata/.mmenu/<EMU>/<romname>.ext.0.txt
+			snprintf(disc_path_path, sizeof(disc_path_path), "%s/.mmenu/%s/%s.%s.txt", Paths.userdataDir, emu_name, rom_file, slot); // /.userdata/.mmenu/<EMU>/<romname>.ext.0.txt
 
 			if (exists(disc_path_path)) {
 				// switch to disc path
@@ -1240,7 +1240,7 @@ static void openRom(char* path, char* last) {
 	saveLast(last==NULL ? sd_path : last);
 	
 	char cmd[256];
-	sprintf(cmd, "'%s' '%s'", escapeSingleQuotes(emu_path), escapeSingleQuotes(sd_path));
+	snprintf(cmd, sizeof(cmd), "'%s' '%s'", escapeSingleQuotes(emu_path), escapeSingleQuotes(sd_path));
 	queueNext(cmd);
 }
 static void openDirectory(char* path, int auto_launch) {
@@ -1293,6 +1293,7 @@ static void closeDirectory(void) {
 static void Entry_open(Entry* self) {
 	if (self->type==kEntryRom) {
 		char *last = NULL;
+		char last_path[256]; // outside the if, openRom() uses it
 		if (prefixMatch(Paths.collectionsDir, top->path) || exactMatch(Paths.fauxFavDir, top->path)) {
 			char* tmp;
 			char filename[256];
@@ -1300,8 +1301,7 @@ static void Entry_open(Entry* self) {
 			tmp = strrchr(self->path, '/');
 			if (tmp) strcpy(filename, tmp+1);
 			
-			char last_path[256];
-			sprintf(last_path, "%s/%s", top->path, filename);
+			snprintf(last_path, sizeof(last_path), "%s/%s", top->path, filename);
 			last = last_path;
 		}
 		openRom(self->path, last);
