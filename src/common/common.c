@@ -54,13 +54,14 @@ UnionScreen Screen = {
 			.alt_oy			= 15,
 		},
 		.cover = {
-			.x		= 444,
-			.y		= 70,
-			.width	= 180,
-			.height	= 180,
-			.inset	= 9,
-			.ox		= 12,
-			.oy		= 9,
+			.x			= 324,
+			.y			= 70,
+			.width		= 300,
+			.height		= 340, // down to the last line
+			.short_side	= 200,
+			.inset		= 9,
+			.ox			= 12,
+			.oy			= 9,
 		},
 	},
 

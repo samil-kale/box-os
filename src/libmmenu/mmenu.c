@@ -55,7 +55,7 @@ __attribute__((constructor)) static void init(void) {
 	GFX_init();
 	
 	overlay = SDL_CreateRGBSurface(SDL_SWSURFACE, Screen.width, Screen.height, 16, 0, 0, 0, 0);
-	SDL_SetAlpha(overlay, SDL_SRCALPHA, 0x80);
+	SDL_SetAlpha(overlay, SDL_SRCALPHA, 0x60);
 	SDL_FillRect(overlay, NULL, 0);
 	
 	slot_overlay = GFX_loadImage("slot-overlay.png");

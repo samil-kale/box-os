@@ -1519,7 +1519,7 @@ static SDL_Surface* scaleImage(SDL_Surface* image, int width, int height) { // a
 	SDL_FreeSurface(src);
 	return dst;
 }
-static SDL_Surface* Cover_load(char* path) { // fits the cover into the largest one, keeping its aspect ratio
+static SDL_Surface* Cover_load(char* path) { // scales the shorter side to the short side of a cover, the longer one stops at the largest cover
 	if (!exists(path)) return NULL;
 	
 	SDL_Surface* image = IMG_Load(path);
@@ -1530,11 +1530,19 @@ static SDL_Surface* Cover_load(char* path) { // fits the cover into the largest 
 	
 	int max_width = Screen.main.cover.width - (2 * Screen.main.cover.inset);
 	int max_height = Screen.main.cover.height - (2 * Screen.main.cover.inset);
-	int width = image->w * max_height / image->h;
-	int height = max_height;
+	int width = Screen.main.cover.short_side;
+	int height = image->h * width / image->w;
+	if (image->w>image->h) {
+		height = Screen.main.cover.short_side;
+		width = image->w * height / image->h;
+	}
 	if (width>max_width) {
 		width = max_width;
 		height = image->h * max_width / image->w;
+	}
+	if (height>max_height) {
+		height = max_height;
+		width = image->w * max_height / image->h;
 	}
 	if (width<1) width = 1;
 	if (height<1) height = 1;
@@ -1553,8 +1561,8 @@ static void Cover_blit(SDL_Surface* surface, Entry* entry) {
 	}
 	
 	int inset = Screen.main.cover.inset;
-	int width = cover ? cover->w + (2 * inset) : Screen.main.cover.width;
-	int height = cover ? cover->h + (2 * inset) : Screen.main.cover.height;
+	int width = (cover ? cover->w : Screen.main.cover.short_side) + (2 * inset); // without one, as large as a square cover
+	int height = (cover ? cover->h : Screen.main.cover.short_side) + (2 * inset);
 	int x = Screen.main.cover.x + Screen.main.cover.width - width;
 	int y = Screen.main.cover.y;
 	GFX_blitWindow(surface, x, y, width, height, 2);

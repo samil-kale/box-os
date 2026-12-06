@@ -42,7 +42,8 @@
 #define WHITE_TRIAD 0xff,0xff,0xff
 #define BLACK_TRIAD 0x00,0x00,0x00
 #define GRAY_TRIAD 0x99,0x99,0x99 // button labels
-#define DARK_GRAY_TRIAD 0x26,0x26,0x26 // pills, text on white
+#define DARK_GRAY_TRIAD 0x33,0x33,0x33 // pills, windows
+#define TEXT_ON_WHITE_TRIAD 0x26,0x26,0x26 // text on white
 #define DARK_TEXT_TRIAD 0x66,0x66,0x66 // secondary text on black
 #define DISABLED_TRIAD 0x66,0x66,0x66 // menu items on dark gray and on the white pill
 
@@ -149,6 +150,7 @@ typedef struct UnionScreen {
 			int y;
 			int width;
 			int height;
+			int short_side; // of the image, the longer side grows up to the largest cover
 			int inset;
 			int ox; // distance to the list
 			int oy; // between the icon and the text without a cover

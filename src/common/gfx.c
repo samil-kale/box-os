@@ -18,7 +18,7 @@ static SDL_Surface* bg_dark_gray;
 static SDL_Color white = {WHITE_TRIAD};
 static SDL_Color black = {BLACK_TRIAD};
 static SDL_Color gray = {GRAY_TRIAD};
-static SDL_Color dark_gray = {DARK_GRAY_TRIAD};
+static SDL_Color dark_gray = {TEXT_ON_WHITE_TRIAD};
 static SDL_Color dark_text = {DARK_TEXT_TRIAD};
 static SDL_Color disabled = {DISABLED_TRIAD};
 
