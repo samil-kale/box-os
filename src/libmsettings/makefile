@@ -11,33 +11,19 @@ endif
 ifeq (,$(PLATFORM))
 $(error please specify PLATFORM, eg. make PLATFORM=trimui)
 endif
-ifeq (,$(CROSS_COMPILE))
-$(error missing CROSS_COMPILE for this toolchain)
-endif
 ifeq (,$(PREFIX))
 $(error missing PREFIX for installation in toolchain)
 endif
 
 ###########################################################
 
-ifeq ($(DEBUG), 1)
-	CFLAGS = -ggdb3 -Og -DDEBUG
-else
-	CFLAGS = -Os -DNDEBUG
-	ifneq ($(PROFILE), 1)
-		CFLAGS += -fdata-sections -ffunction-sections -Wl,--gc-sections -s
-	endif
-endif
+include ../common.mk
 
-CC = $(CROSS_COMPILE)gcc
 SYSROOT := $(shell $(CC) --print-sysroot)
 INCLUDEDIR = $(SYSROOT)/usr/include
 LIBS = -lcam_os_wrapper -lmi_sys -lmi_ao -lm -ldl -lrt
 
-CFLAGS += -Wall -Wno-format-truncation -marm -march=armv7ve+simd -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
-CFLAGS += -flto -fipa-pta -fipa-ra -ftree-vectorize -ffast-math -funsafe-math-optimizations
-CFLAGS += -fno-math-errno -fno-unwind-tables -fno-asynchronous-unwind-tables
-CFLAGS += -I$(INCLUDEDIR) -DPLATFORM_$(shell echo $(PLATFORM) | tr a-z A-Z) -std=gnu99
+CFLAGS += -I$(INCLUDEDIR) -DPLATFORM_$(shell echo $(PLATFORM) | tr a-z A-Z)
 CFLAGS += -Wl,--no-as-needed
 LDFLAGS = $(CFLAGS) $(LIBS)
 
