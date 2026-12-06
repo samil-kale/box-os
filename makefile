@@ -44,7 +44,6 @@ lib:
 	cd ./third-party/libmamedb && make
 
 deps:
-	cd ./third-party/deps && ./make-deps.sh
 	cd ./third-party/minizip && make miniunz
 
 sdl: lib
@@ -93,8 +92,6 @@ payload:
 	cp ./third-party/latency_reduction/as_preload.so ./build/PAYLOAD/.system/lib/
 	cp ./third-party/latency_reduction/audioserver.mod ./build/PAYLOAD/.system/bin/
 	cp ./third-party/SDL-1.2/build/.libs/libSDL-1.2.so.0.11.5 ./build/PAYLOAD/.system/lib/libSDL-1.2.so.0
-	cp ./third-party/deps/tiny-curl-7.72.0/lib/.libs/libcurl.so.4.6.0 ./build/PAYLOAD/.system/lib/libcurl.so.4
-	cp ./third-party/deps/tiny-curl-7.72.0/src/.libs/curl ./build/PAYLOAD/.system/bin/
 	cp ./third-party/minizip/miniunz ./build/PAYLOAD/.system/bin/
 	cp ./third-party/libmamedb/libmamedb.so ./build/PAYLOAD/.system/lib/
 	cp ./src/batmon/batmon ./build/PAYLOAD/.system/bin/
@@ -181,7 +178,6 @@ clean:
 	cd ./src/clock && make clean
 	cd ./src/keyboard && make clean
 	cd ./src/oss && make clean
-	cd ./third-party/deps && ./make-deps.sh clean
 	cd ./third-party/minizip && make clean
 	cd ./third-party/libmamedb && make clean
 	cd ./third-party/DinguxCommander && make clean
