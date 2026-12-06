@@ -4,6 +4,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <math.h>
+#include <dirent.h>
+#include <signal.h>
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
 #include <SDL/SDL_ttf.h>
@@ -774,14 +776,36 @@ void waitForWake(void) {
 	return;
 }
 
+static void signalProcess(char* name, int sig) { // like killall -s
+	DIR* proc = opendir("/proc");
+	if (!proc) return;
+	struct dirent* entry;
+	while ((entry=readdir(proc))) {
+		int pid = atoi(entry->d_name);
+		if (pid<=0) continue;
+		
+		// getFile() can't read it, files in /proc report a size of 0
+		char comm_path[64];
+		sprintf(comm_path, "/proc/%i/comm", pid);
+		FILE* file = fopen(comm_path, "r");
+		if (!file) continue;
+		char comm[32];
+		if (fgets(comm, sizeof(comm), file)) {
+			trimTrailingNewlines(comm);
+			if (exactMatch(comm, name)) kill(pid, sig);
+		}
+		fclose(file);
+	}
+	closedir(proc);
+}
 void fauxSleep(void) {
 	GFX_clear();
 	Input_reset();
 	
 	enterSleep();
-	system("killall -s STOP keymon");
+	signalProcess("keymon", SIGSTOP);
 	waitForWake();
-	system("killall -s CONT keymon");
+	signalProcess("keymon", SIGCONT);
 	exitSleep();
 }
 
