@@ -116,7 +116,7 @@ A collection is just a text file containing an ordered list of full paths to rom
 ----------------------------------------
 Advanced
 
-DotUI can automatically run a user-authored shell script on boot (eg. for starting daemons like screenshots). Just place a file named "auto.sh" to "/.userdata/".
+DotUI can automatically run a user-authored shell script on boot (eg. for starting daemons). Just place a file named "auto.sh" to "/.userdata/".
 
 Just keep in mind, syntax errors in auto.sh may prevent DotUI from launching which will allow the stock system to modify your SD card, polluting the root of the card and your Roms folder with unnecessary subfolders, and removing the hook that allows DotUI to boot. If this happens you will need to reinstall DotUI (well, really just its "./tmp_update/" folder). No userdata is lost when this happens, it's just kinda annoying.
 

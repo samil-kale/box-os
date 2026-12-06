@@ -33,9 +33,9 @@ ifeq "$(GCC_VER_GTE9_0)" "1"
   BUNDLE_LIBS=bundle
 endif
 
-all: lib sdl deps core emu tools payload readmes $(BUNDLE_LIBS) zip
+all: lib sdl deps core emu payload readmes $(BUNDLE_LIBS) zip
 
-extras: emu tools
+extras: emu
 
 lib:
 	cd ./src/libmsettings && make
@@ -65,13 +65,6 @@ core: lib
 emu:
 	cd ./third-party/picoarch && make platform=miyoomini -j
 	./bits/commits.sh > ./commits.txt
-
-tools:
-	cd ./third-party/DinguxCommander && make -j
-	cd ./third-party/screenshot && make
-	cd ./third-party/st-sdl && make platform=miyoomini
-	cd ./third-party/dropbear-embedded && make
-	cd ./src/clock && make
 
 readmes:
 	fmt -w 40 -s ./skeleton//README.txt > ./build/PAYLOAD/README.txt
@@ -115,10 +108,6 @@ payload:
 	cp ./third-party/picoarch/output/pcsx_rearmed_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/picodrive_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/mednafen_supafaust_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/DinguxCommander/output/DinguxCommander ./build/EXTRAS/Tools/Files.pak/
-	cp ./src/clock/clock ./build/EXTRAS/Tools/Clock.pak/
-	cp -r ./third-party/DinguxCommander/res ./build/EXTRAS/Tools/Files.pak/
-	cp ./third-party/screenshot/screenshot ./build/EXTRAS/Tools/Screenshots.pak/
 	cp ./third-party/picoarch/output/beetle-ngp_libretro.so ./build/EXTRAS/Emus/NGP.pak/mednafen_ngp_libretro.so
 	cp ./third-party/picoarch/output/beetle-pce-fast_libretro.so ./build/EXTRAS/Emus/PCE.pak/mednafen_pce_fast_libretro.so
 	cp ./third-party/picoarch/output/beetle-supergrafx_libretro.so ./build/EXTRAS/Emus/SGX.pak/mednafen_supergrafx_libretro.so
@@ -130,8 +119,6 @@ payload:
 	cp ./third-party/picoarch/output/mame2000_libretro.so ./build/EXTRAS/Emus/MAME.pak/
 	cp ./third-party/picoarch/output/prboom_libretro.so ./build/EXTRAS/Emus/DOOM.pak/
 	cp ./third-party/picoarch/cores/prboom/prboom.wad ./build/EXTRAS/Bios/DOOM/
-	cp ./third-party/st-sdl/st ./build/EXTRAS/Tools/Terminal.pak/
-	cp ./third-party/dropbear-embedded/dropbear ./build/EXTRAS/Tools/SSH.pak/
 
 bundle:
 	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/
@@ -171,17 +158,12 @@ clean:
 	cd ./src/confirm && make clean
 	cd ./src/say && make clean
 	cd ./src/blank && make clean
-	cd ./src/clock && make clean
 	cd ./src/keyboard && make clean
 	cd ./src/oss && make clean
 	cd ./third-party/minizip && make clean
 	cd ./third-party/libmamedb && make clean
-	cd ./third-party/DinguxCommander && make clean
 	cd ./third-party/latency_reduction && make clean
 	cd ./third-party/picoarch && make platform=miyoomini clean-all
-	cd ./third-party/screenshot && make clean
-	cd ./third-party/st-sdl && make platform=miyoomini clean
-	cd ./third-party/dropbear-embedded && make clean
 
 info:
 	@uname -srmo
