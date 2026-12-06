@@ -774,9 +774,6 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			} else if (state_delete == 1) {
 				GFX_blitButton(screen, "Y", "DELETE", Screen.buttons.left ,Screen.menu.buttons.top, Screen.button.text.ox_Y);
 			}
-			else {
-				GFX_blitPill(screen, HINT_SLEEP, "SLEEP", Screen.buttons.left, Screen.menu.buttons.top);
-			}
 			// TODO: change ACT to OKAY?
 			int button_width = GFX_blitButton(screen, "A", "ACT", -Screen.buttons.right, Screen.menu.buttons.top, Screen.button.text.ox_A);
 			GFX_blitButton(screen, "B", "BACK", -(Screen.buttons.right+button_width+Screen.buttons.gutter),Screen.menu.buttons.top, Screen.button.text.ox_B);

@@ -50,11 +50,6 @@ UnionScreen Screen = {
 		},
 	},
 
-	.pill = {
-		.pad_width	= 12,
-		.text_oy	= 4,
-	},
-
 	.hint = {
 		.ox			= 6,
 		.text_oy	= 2,
@@ -556,25 +551,6 @@ int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y) {
 	SDL_BlitSurface(hint_text, NULL, surface, &(SDL_Rect){x,y});
 	SDL_FreeSurface(hint_text);
 	return hint_text->w;
-}
-int GFX_blitPill(SDL_Surface* surface, char* btxt, char* htxt, int x, int y) {
-	SDL_Surface* button_text = TTF_RenderUTF8_Blended(font_s, btxt, gray);
-	SDL_Surface* hint_text = TTF_RenderUTF8_Blended(font_m, htxt, white);
-
-	int pill_width = Screen.pill.pad_width + button_text->w + Screen.pill.pad_width;
-	int total_width = pill_width + Screen.hint.ox + hint_text->w;
-	if (x<0) x += Screen.width - total_width;
-
-	int hw = Screen.button.size/2;
-	int fill_width = pill_width - hw - hw;
-	SDL_BlitSurface(button, &(SDL_Rect){0,0,hw,Screen.button.size}, surface, &(SDL_Rect){x,y});
-	SDL_FillRect(surface, &(SDL_Rect){x+hw,y,fill_width,Screen.button.size}, SDL_MapRGB(button->format, WHITE_TRIAD));
-	SDL_BlitSurface(button, &(SDL_Rect){hw,0,hw,Screen.button.size}, surface, &(SDL_Rect){x+hw+fill_width,y});
-	SDL_BlitSurface(button_text, NULL, surface, &(SDL_Rect){x+Screen.pill.pad_width,y+Screen.pill.text_oy});
-	SDL_BlitSurface(hint_text, NULL, surface, &(SDL_Rect){x+pill_width+Screen.hint.ox,y+Screen.hint.text_oy});
-	SDL_FreeSurface(button_text);
-	SDL_FreeSurface(hint_text);
-	return total_width;
 }
 int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, int bx) {
 	SDL_Surface* button_text = TTF_RenderUTF8_Blended(font_l, btxt, gray);

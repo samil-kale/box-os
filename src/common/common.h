@@ -11,7 +11,6 @@
 #define MIN_BRIGHTNESS 0
 #define MAX_BRIGHTNESS 10
 
-#define HINT_SLEEP "POWER"
 #define HINT_RESUME "X"
 #define HINT_FAV "Y"
 
@@ -125,11 +124,6 @@ typedef struct UnionScreen {
 			int ox_Y;
 		} text;
 	} button;
-	
-	struct {
-		int pad_width;
-		int text_oy;
-	} pill;
 	
 	struct {
 		int ox;
@@ -294,7 +288,6 @@ void GFX_quit(void);
 void GFX_clear(void);
 SDL_Surface* GFX_loadImage(char* path); // only meant for system images, not arbitrary images like save state previews!
 int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y);
-int GFX_blitPill(SDL_Surface* surface, char* btxt, char* htxt, int x, int y);
 int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, int bx);
 void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width); // circle: the round ends, color_rgb: its color
 int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right); // pairs: button,hint,...,NULL, returns the width
