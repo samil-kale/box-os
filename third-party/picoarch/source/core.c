@@ -57,9 +57,53 @@ void save_relative_path(char *buf, size_t len, const char *basename) {
 	snprintf(buf, len, "%s%s", save_dir, basename);
 }
 
+// writes to "<path>.tmp" and renames it over path, so a power loss mid-write
+// leaves the previous file instead of a truncated one
+static int safe_write(const char *path, const void *data, size_t size) {
+	char tmp_path[MAX_PATH];
+	FILE *file = NULL;
+
+	if (snprintf(tmp_path, MAX_PATH, "%s.tmp", path) >= MAX_PATH)
+		return -1;
+
+	file = fopen(tmp_path, "w");
+	if (!file)
+		return -1;
+
+	// on the card before the rename points at it
+	if (size != fwrite(data, 1, size, file) || fflush(file) || fsync(fileno(file))) {
+		fclose(file);
+		unlink(tmp_path);
+		return -1;
+	}
+	fclose(file);
+
+	if (rename(tmp_path, path)) {
+		unlink(tmp_path);
+		return -1;
+	}
+	return 0;
+}
+
+static bool file_matches(const char *path, const void *data, size_t size) {
+	FILE *file = fopen(path, "r");
+	void *saved = NULL;
+	bool matches = false;
+
+	if (!file)
+		return false;
+
+	saved = malloc(size + 1); // one byte more notices a longer file
+	if (saved && size == fread(saved, 1, size + 1, file))
+		matches = !memcmp(saved, data, size);
+
+	free(saved);
+	fclose(file);
+	return matches;
+}
+
 void sram_write(void) {
 	char filename[MAX_PATH];
-	FILE *sram_file = NULL;
 	void *sram;
 
 	size_t sram_size = current_core.retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
@@ -69,19 +113,20 @@ void sram_write(void) {
 
 	content_based_name(content, filename, MAX_PATH, save_dir, NULL, ".sav");
 
-	sram_file = fopen(filename, "w");
-	if (!sram_file) {
-		PA_ERROR("Error opening SRAM file: %s\n", strerror(errno));
+	sram = current_core.retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+	if (!sram) {
+		PA_ERROR("Error writing SRAM data to file\n");
 		return;
 	}
 
-	sram = current_core.retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-
-	if (!sram || sram_size != fwrite(sram, 1, sram_size, sram_file)) {
-		PA_ERROR("Error writing SRAM data to file\n");
+	// written every time the menu opens, mostly unchanged
+	if (file_matches(filename, sram, sram_size)) {
+		return;
 	}
 
-	fclose(sram_file);
+	if (safe_write(filename, sram, sram_size)) {
+		PA_ERROR("Error writing SRAM file: %s\n", strerror(errno));
+	}
 
 	sync();
 }
@@ -171,7 +216,6 @@ error:
 
 int state_write(void) {
 	char filename[MAX_PATH];
-	FILE *state_file = NULL;
 	void *state = NULL;
 	int ret = -1;
 
@@ -188,19 +232,13 @@ int state_write(void) {
 
 	state_file_name(filename, MAX_PATH, state_slot);
 
-	state_file = fopen(filename, "w");
-	if (!state_file) {
-		PA_ERROR("Error opening state file: %s\n", strerror(errno));
-		goto error;
-	}
-
 	if (!current_core.retro_serialize(state, state_size)) {
 		PA_ERROR("Error creating save state\n", strerror(errno));
 		goto error;
 	}
 
-	if (state_size != fwrite(state, 1, state_size, state_file)) {
-		PA_ERROR("Error writing state data to file\n");
+	if (safe_write(filename, state, state_size)) {
+		PA_ERROR("Error writing state file: %s\n", strerror(errno));
 		goto error;
 	}
 
@@ -210,8 +248,6 @@ int state_write(void) {
 error:
 	if (state)
 		free(state);
-	if (state_file)
-		fclose(state_file);
 
 	sync();
 	return ret;
