@@ -31,17 +31,13 @@ UnionScreen Screen = {
 	.height	= 480,
 
 	.font = {
+		.tiny_size		= 20,
 		.small_size		= 24,
 		.medium_size	= 28,
 		.large_size 	= 32,
 		.small_oy		= 8,
 		.medium_oy 		= 10,
 		.large_oy 		= 10,
-
-		.shadow = {
-			.ox = 2,
-			.oy = 3,
-		},
 	},
 
 	.button = {
@@ -50,7 +46,6 @@ UnionScreen Screen = {
 			.oy		= -2,
 			.ox_A	= 1,
 			.ox_B	= 2,
-			.ox_X	= 1,
 			.ox_Y	= 0,
 		},
 	},
@@ -79,38 +74,35 @@ UnionScreen Screen = {
 	},
 
 	.buttons = {
-		.top	= 422,
 		.left	= 16,
 		.right	= 20,
 		.gutter	= 16,
 	},
 
-	.main = {
-		.settings = {
-			.x = 342,
-			.y = 8,
+	.group = {
+		.padding		= 20,
+		.size			= 60,
+		.inset			= 22,
+		.button_size	= 40,
+		.button_margin	= 10,
+		.icon_gap		= 20,
+		.bar = {
+			.ox		= 12,
+			.width	= 160,
+			.height	= 8,
 		},
-		.battery = {
-			.x = 600,
-			.y = 18,
-		},
+	},
 
-		.logo = {
-			.x = 20,
-			.y = 20,
-		},
+	.main = {
 		.list = {
-			.row_count	= 5,
-			.y			= 76,
-			.ox			= 32,
+			.row_count	= 6,
+			.x			= 20,
+			.y			= 20,
+			.ox			= 24,
 			.oy			= 8,
-			.row_height	= 64,
+			.row_height	= 60,
 			.alt_ox		= 64, // from right
 			.alt_oy		= 20,
-		},
-		.wifi = {
-			.x = 550,
-			.y = 18,
 		},
 	},
 
@@ -156,14 +148,15 @@ UnionScreen Screen = {
 			.height	= 270,
 		},
 		.list = {
-			.x				=  28,
+			.x				=  40,
 			.y				=  152,
 			.oy				=  0,
 			.line_height	=  50,
 			.row_height		=  54,
+			.pill_ox		=  6,
 		},
 		.arrow = {
-			.ox = 12, // from right
+			.ox = 28, // from right
 			.oy = 14,
 		},
 		.wifi = {
@@ -401,6 +394,7 @@ void putInt(char* path, int value) {
 
 ///////////////////////////////////////
 
+static TTF_Font* font_t;
 static TTF_Font* font_s;
 static TTF_Font* font_m;
 static TTF_Font* font_l;
@@ -415,14 +409,12 @@ static SDL_Surface* settings_brightness;
 static SDL_Surface* settings_volume;
 static SDL_Surface* settings_mute;
 
-static SDL_Color pink = {PINK_TRIAD};
-static SDL_Color bronze = {BRONZE_TRIAD};
 static SDL_Color white = {WHITE_TRIAD};
+static SDL_Color black = {BLACK_TRIAD};
 static SDL_Color gray = {GRAY_TRIAD};
-static SDL_Color shadow25 = {SHADOW25_TRIAD};
-static SDL_Color shadow50 = {SHADOW50_TRIAD};
+static SDL_Color dark_gray = {DARK_GRAY_TRIAD};
+static SDL_Color dark_text = {DARK_TEXT_TRIAD};
 static SDL_Color disabled = {DISABLED_TRIAD};
-static SDL_Color disabled_shadow = {DISABLED_SHADOW_TRIAD};
 
 static SDL_Surface* battery_charging;
 static SDL_Surface* battery_fill;
@@ -431,16 +423,34 @@ static SDL_Surface* battery_fill_bad;
 static SDL_Surface* battery_line_bad;
 static SDL_Surface* wifi_on;
 static SDL_Surface* wifi_off;
+
+// the pills of the launcher
+static SDL_Surface* pill_white;
+static SDL_Surface* pill_dark_gray;
+static SDL_Surface* pill_button;
+static SDL_Surface* bar_white;
+static SDL_Surface* bar_black;
+static SDL_Surface* hw_battery;
+static SDL_Surface* hw_battery_low;
+static SDL_Surface* hw_battery_fill;
+static SDL_Surface* hw_battery_fill_low;
+static SDL_Surface* hw_battery_bolt;
+static SDL_Surface* hw_wifi;
+static SDL_Surface* hw_wifi_off;
+static SDL_Surface* hw_volume;
+static SDL_Surface* hw_volume_mute;
+static SDL_Surface* hw_brightness;
 void GFX_init(void) {
 	char font_path[256];
 	sprintf(font_path, "%s/%s", Paths.resDir, "BPreplayBold-unhinted.otf");
 	
 	TTF_Init();
+	font_t = TTF_OpenFont(font_path, Screen.font.tiny_size);
 	font_s = TTF_OpenFont(font_path, Screen.font.small_size);
 	font_m = TTF_OpenFont(font_path, Screen.font.medium_size);
 	font_l = TTF_OpenFont(font_path, Screen.font.large_size);
 	
-	if (!font_s || !font_m || !font_l) printf("TTF_OpenFont: %s\n", TTF_GetError());
+	if (!font_t || !font_s || !font_m || !font_l) printf("TTF_OpenFont: %s\n", TTF_GetError());
 
 	button = GFX_loadImage("btn.png");
 	bg_white = GFX_loadImage("bg-white.png");
@@ -460,6 +470,23 @@ void GFX_init(void) {
 
 	wifi_on = GFX_loadImage("wifi-on.png");
 	wifi_off = GFX_loadImage("wifi-off.png");
+
+	pill_white = GFX_loadImage("pill-white.png");
+	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
+	pill_button = GFX_loadImage("pill-button.png");
+	bar_white = GFX_loadImage("bar-white.png");
+	bar_black = GFX_loadImage("bar-black.png");
+
+	hw_battery = GFX_loadImage("hw-battery.png");
+	hw_battery_low = GFX_loadImage("hw-battery-low.png");
+	hw_battery_fill = GFX_loadImage("hw-battery-fill.png");
+	hw_battery_fill_low = GFX_loadImage("hw-battery-fill-low.png");
+	hw_battery_bolt = GFX_loadImage("hw-battery-bolt.png");
+	hw_wifi = GFX_loadImage("hw-wifi.png");
+	hw_wifi_off = GFX_loadImage("hw-wifi-off.png");
+	hw_volume = GFX_loadImage("hw-volume.png");
+	hw_volume_mute = GFX_loadImage("hw-volume-mute.png");
+	hw_brightness = GFX_loadImage("hw-brightness.png");
 
 	puts("GFX_init"); fflush(stdout);
 }
@@ -493,6 +520,24 @@ void GFX_quit(void) {
 	SDL_FreeSurface(battery_fill_bad);
 	SDL_FreeSurface(battery_line_bad);
 	
+	SDL_FreeSurface(pill_white);
+	SDL_FreeSurface(pill_dark_gray);
+	SDL_FreeSurface(pill_button);
+	SDL_FreeSurface(bar_white);
+	SDL_FreeSurface(bar_black);
+
+	SDL_FreeSurface(hw_battery);
+	SDL_FreeSurface(hw_battery_low);
+	SDL_FreeSurface(hw_battery_fill);
+	SDL_FreeSurface(hw_battery_fill_low);
+	SDL_FreeSurface(hw_battery_bolt);
+	SDL_FreeSurface(hw_wifi);
+	SDL_FreeSurface(hw_wifi_off);
+	SDL_FreeSurface(hw_volume);
+	SDL_FreeSurface(hw_volume_mute);
+	SDL_FreeSurface(hw_brightness);
+
+	TTF_CloseFont(font_t);
 	TTF_CloseFont(font_s);
 	TTF_CloseFont(font_m);
 	TTF_CloseFont(font_l);
@@ -513,7 +558,7 @@ int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y) {
 	return hint_text->w;
 }
 int GFX_blitPill(SDL_Surface* surface, char* btxt, char* htxt, int x, int y) {
-	SDL_Surface* button_text = TTF_RenderUTF8_Blended(font_s, btxt, bronze);
+	SDL_Surface* button_text = TTF_RenderUTF8_Blended(font_s, btxt, gray);
 	SDL_Surface* hint_text = TTF_RenderUTF8_Blended(font_m, htxt, white);
 
 	int pill_width = Screen.pill.pad_width + button_text->w + Screen.pill.pad_width;
@@ -532,7 +577,7 @@ int GFX_blitPill(SDL_Surface* surface, char* btxt, char* htxt, int x, int y) {
 	return total_width;
 }
 int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, int bx) {
-	SDL_Surface* button_text = TTF_RenderUTF8_Blended(font_l, btxt, bronze);
+	SDL_Surface* button_text = TTF_RenderUTF8_Blended(font_l, btxt, gray);
 	SDL_Surface* hint_text = TTF_RenderUTF8_Blended(font_m, htxt, white);
 
 	int total_width = Screen.button.size + Screen.hint.ox + hint_text->w;
@@ -545,6 +590,119 @@ int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, i
 	SDL_FreeSurface(button_text);
 	SDL_FreeSurface(hint_text);
 	return total_width;
+}
+
+void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width) {
+	int hw = circle->w / 2;
+	if (width<circle->w) width = circle->w;
+	SDL_BlitSurface(circle, &(SDL_Rect){0,0,hw,circle->h}, surface, &(SDL_Rect){x,y});
+	SDL_FillRect(surface, &(SDL_Rect){x+hw,y,width-circle->w,circle->h}, color_rgb);
+	SDL_BlitSurface(circle, &(SDL_Rect){circle->w-hw,0,hw,circle->h}, surface, &(SDL_Rect){x+width-hw,y});
+}
+static int getGroupButtonWidth(char* btxt, char* htxt) {
+	int width;
+	int button_width = Screen.group.button_size;
+	if (strlen(btxt)>1) {
+		TTF_SizeUTF8(font_t, btxt, &width, NULL);
+		button_width = Screen.group.button_size/2 + width;
+	}
+	TTF_SizeUTF8(font_s, htxt, &width, NULL);
+	return button_width + Screen.group.button_margin + width + Screen.group.button_margin;
+}
+static void blitGroupButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y) {
+	SDL_Surface* text;
+	int size = Screen.group.button_size;
+	if (strlen(btxt)==1) {
+		SDL_BlitSurface(pill_button, NULL, surface, &(SDL_Rect){x,y});
+		text = TTF_RenderUTF8_Blended(font_m, btxt, gray);
+		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+(size-text->w)/2,y+(size-text->h)/2});
+		x += size;
+	}
+	else {
+		text = TTF_RenderUTF8_Blended(font_t, btxt, gray);
+		GFX_blitPillShape(surface, pill_button, SDL_MapRGB(surface->format, WHITE_TRIAD), x, y, size/2+text->w);
+		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+size/4,y+(size-text->h)/2});
+		x += size/2 + text->w;
+	}
+	SDL_FreeSurface(text);
+
+	text = TTF_RenderUTF8_Blended(font_s, htxt, white);
+	SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+Screen.group.button_margin,y+(size-text->h)/2});
+	SDL_FreeSurface(text);
+}
+int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right) {
+	int width = Screen.group.button_margin;
+	for (int i=0; pairs[i*2]; i++) {
+		width += getGroupButtonWidth(pairs[i*2], pairs[i*2+1]) + Screen.group.button_margin;
+	}
+
+	int x = align_right ? Screen.width - Screen.group.padding - width : Screen.group.padding;
+	int y = Screen.height - Screen.group.padding - Screen.group.size;
+	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, width);
+
+	x += Screen.group.button_margin;
+	y += (Screen.group.size - Screen.group.button_size) / 2;
+	for (int i=0; pairs[i*2]; i++) {
+		blitGroupButton(surface, pairs[i*2], pairs[i*2+1], x, y);
+		x += getGroupButtonWidth(pairs[i*2], pairs[i*2+1]) + Screen.group.button_margin;
+	}
+	return width;
+}
+static void blitHardwareBattery(SDL_Surface* surface, int x, int y) {
+	if (isCharging()) {
+		SDL_BlitSurface(hw_battery, NULL, surface, &(SDL_Rect){x,y});
+		SDL_BlitSurface(hw_battery_bolt, NULL, surface, &(SDL_Rect){x+6,y+4});
+		return;
+	}
+
+	int charge = getInt("/tmp/battery");
+	SDL_Surface* fill = charge<=17 ? hw_battery_fill_low : hw_battery_fill;
+	SDL_Surface* line = charge<=10 ? hw_battery_low : hw_battery;
+	SDL_BlitSurface(line, NULL, surface, &(SDL_Rect){x,y});
+
+	// right-aligned, so it empties from the left
+	int w = fill->w * charge / 100;
+	if (w<=0) return;
+	int ox = fill->w - w;
+	SDL_BlitSurface(fill, &(SDL_Rect){ox,0,w,fill->h}, surface, &(SDL_Rect){x+6+ox,y+4});
+}
+int GFX_blitHardwareGroup(SDL_Surface* surface) {
+	int wifi_state = getWifiState();
+	SDL_Surface* wifi = wifi_state==2 ? hw_wifi : (wifi_state==1 ? hw_wifi_off : NULL);
+
+	int width = Screen.group.size;
+	if (wifi) width = Screen.group.inset + wifi->w + Screen.group.icon_gap + hw_battery->w + Screen.group.inset;
+	int x = Screen.width - Screen.group.padding - width;
+	int y = Screen.group.padding;
+	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, width);
+
+	int battery_x = x + (Screen.group.size - hw_battery->w) / 2;
+	if (wifi) {
+		SDL_BlitSurface(wifi, NULL, surface, &(SDL_Rect){x+Screen.group.inset,y+(Screen.group.size-wifi->h)/2});
+		battery_x = x + width - Screen.group.inset - hw_battery->w;
+	}
+	blitHardwareBattery(surface, battery_x, y+(Screen.group.size-hw_battery->h)/2);
+	return width;
+}
+int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_value, int max_value) {
+	SDL_Surface* image = icon==0 ? hw_brightness : (icon==1 ? hw_volume : hw_volume_mute);
+
+	// the volume icon sets the space for every icon, so the bar stays in place
+	int width = Screen.group.inset + hw_volume->w + Screen.group.bar.ox + Screen.group.bar.width + Screen.group.inset;
+	int x = Screen.width - Screen.group.padding - width;
+	int y = Screen.group.padding;
+	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, width);
+
+	int icon_x = x + Screen.group.inset;
+	if (icon==0) icon_x += (hw_volume->w - hw_brightness->w) / 2;
+	SDL_BlitSurface(image, NULL, surface, &(SDL_Rect){icon_x,y+(Screen.group.size-image->h)/2});
+
+	int bar_x = x + Screen.group.inset + hw_volume->w + Screen.group.bar.ox;
+	int bar_y = y + (Screen.group.size - Screen.group.bar.height) / 2;
+	GFX_blitPillShape(surface, bar_black, SDL_MapRGB(surface->format, BLACK_TRIAD), bar_x, bar_y, Screen.group.bar.width);
+	int w = Screen.group.bar.width * ((float)(value-min_value) / (max_value-min_value));
+	if (w>0) GFX_blitPillShape(surface, bar_white, SDL_MapRGB(surface->format, WHITE_TRIAD), bar_x, bar_y, w);
+	return width;
 }
 
 static void trimSortingMeta(char** str) { // eg. `001) `
@@ -561,38 +719,32 @@ static void trimSortingMeta(char** str) { // eg. `001) `
 	
 	while(isblank(**str)) *str += 1; // ignore leading space
 }
-void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row) {
-	int max_width = Screen.width - (2 * Screen.main.list.ox);
+void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row, int available_width) {
+	int max_width = available_width - (2 * Screen.main.list.ox);
+	int x = Screen.main.list.x + Screen.main.list.ox;
+	int y = Screen.main.list.y + (row * Screen.main.list.row_height);
 	SDL_Surface* text;
 	if (row==selected_row) {
 		char* display_name = unique ? unique : name;
 		trimSortingMeta(&display_name);
 
-		// bar
-		SDL_FillRect(surface, &(SDL_Rect){0,Screen.main.list.y+(row*Screen.main.list.row_height),Screen.width,Screen.main.list.row_height}, SDL_MapRGB(surface->format, PINK_TRIAD));
-		
-		// shadow
-		text = TTF_RenderUTF8_Blended(font_l, display_name, shadow50);
-		
-		// if (text->w>max_width) needs_scrolling = 1; // TODO: restore
-		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.ox+Screen.font.shadow.ox,Screen.main.list.y+(row*Screen.main.list.row_height)+Screen.main.list.oy+Screen.font.shadow.oy});
-		SDL_FreeSurface(text);
-		
-		text = TTF_RenderUTF8_Blended(font_l, display_name, white);
-		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.ox,Screen.main.list.y+(row*Screen.main.list.row_height)+Screen.main.list.oy});
+		text = TTF_RenderUTF8_Blended(font_l, display_name, black);
+		int text_width = text->w<max_width ? text->w : max_width;
+		GFX_blitPillShape(surface, pill_white, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, y, text_width + (2 * Screen.main.list.ox));
+		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){x,y+Screen.main.list.oy});
 		SDL_FreeSurface(text);
 	}
 	else {
 		if (unique) {
 			trimSortingMeta(&unique);
-			text = TTF_RenderUTF8_Blended(font_l, unique, gray);
-			SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.ox,Screen.main.list.y+(row*Screen.main.list.row_height)+Screen.main.list.oy});
+			text = TTF_RenderUTF8_Blended(font_l, unique, dark_text);
+			SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){x,y+Screen.main.list.oy});
 			SDL_FreeSurface(text);
 		}
 
 		trimSortingMeta(&name);
 		text = TTF_RenderUTF8_Blended(font_l, name, white);
-		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.ox,Screen.main.list.y+(row*Screen.main.list.row_height)+Screen.main.list.oy});
+		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){x,y+Screen.main.list.oy});
 		SDL_FreeSurface(text);
 	}
 }
@@ -601,7 +753,7 @@ static int scroll_selected = -1;
 static int scroll_ticks = 0;
 static int scroll_delay = 30;
 static int scroll_ox = 0;
-int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force) {
+int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force, int available_width) {
 	// reset is used when changing directories (otherwise returning from the first row to the first row above wouldn't reset the scroll)
 	if (reset || selected!=scroll_selected) {
 		scroll_ticks = 0;
@@ -613,13 +765,14 @@ int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, i
 	if (scroll_ticks<scroll_delay) return 0; // nothing to do yet
 	scroll_ox += 1;
 	
-	int max_width = Screen.width - (2 * Screen.main.list.ox);
+	int max_width = available_width - (2 * Screen.main.list.ox);
+	int y = Screen.main.list.y + (row * Screen.main.list.row_height);
 	SDL_Surface* text;
 	
 	char* display_name = unique ? unique : name;
 	trimSortingMeta(&display_name);
 		
-	text = TTF_RenderUTF8_Blended(font_l, display_name, shadow50);
+	text = TTF_RenderUTF8_Blended(font_l, display_name, black);
 	if (text->w<=max_width) {
 		SDL_FreeSurface(text);
 		return 0;
@@ -634,16 +787,11 @@ int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, i
 		}
 	}
 	
-	// bar
-	SDL_FillRect(surface, &(SDL_Rect){0,Screen.main.list.y+(row*Screen.main.list.row_height),Screen.width,Screen.main.list.row_height}, SDL_MapRGB(surface->format, PINK_TRIAD));
+	// pill, its round ends need a clean background
+	SDL_FillRect(surface, &(SDL_Rect){Screen.main.list.x,y,available_width,Screen.main.list.row_height}, 0);
+	GFX_blitPillShape(surface, pill_white, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, y, available_width);
 	
-	// shadow
-	SDL_BlitSurface(text, &(SDL_Rect){scroll_ox,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.ox+Screen.font.shadow.ox,Screen.main.list.y+(row*Screen.main.list.row_height)+Screen.main.list.oy+Screen.font.shadow.oy});
-	SDL_FreeSurface(text);
-	
-	// actual text
-	text = TTF_RenderUTF8_Blended(font_l, display_name, white);
-	SDL_BlitSurface(text, &(SDL_Rect){scroll_ox,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.ox,Screen.main.list.y+(row*Screen.main.list.row_height)+Screen.main.list.oy});
+	SDL_BlitSurface(text, &(SDL_Rect){scroll_ox,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.x+Screen.main.list.ox,y+Screen.main.list.oy});
 	SDL_FreeSurface(text);
 	return 1;
 }
@@ -697,7 +845,7 @@ void GFX_blitBodyCopy(SDL_Surface* surface, char* str, int ox, int oy, int width
 		
 		
 		if (len) {
-			text = TTF_RenderUTF8_Blended(font_l, line, pink);
+			text = TTF_RenderUTF8_Blended(font_l, line, white);
 			int x = ox;
 			x += (width - text->w) / 2;
 			SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x,y});
@@ -708,26 +856,17 @@ void GFX_blitBodyCopy(SDL_Surface* surface, char* str, int ox, int oy, int width
 }
 // this function is completely asinine, wtf was I thinking
 // TODO: this needs serious refactoring...I mean, yikes!
-int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int width, int color, int has_shadow) {
-	// size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:gray,0:white,1:gold, no multiline
+int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int width, int color) {
+	// size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray, no multiline
 	SDL_Surface* text;
-	
-	SDL_Color shadow_color = (x==Screen.menu.list.x?(color==-1?disabled_shadow:shadow25):shadow50);
-	if (has_shadow && color==-1) color = 0;
 	
 	TTF_Font* font = size==0?font_s:(size==1?font_m:font_l);
 	int oy = size=0?Screen.font.small_oy:(size==1?Screen.font.medium_oy:Screen.font.large_oy);
-	text = TTF_RenderUTF8_Blended(font, str, has_shadow?shadow_color:(color==-1?disabled:(color?pink:white)));
+	text = TTF_RenderUTF8_Blended(font, str, color==-1?disabled:(color?dark_gray:white));
 	int w = text->w;
 	
 	if (width>0) x += (width - w) / 2;
 	else if (width<0) x += width - w;
-	
-	if (has_shadow) {
-		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+Screen.font.shadow.ox,y+Screen.font.shadow.oy}); 
-		SDL_FreeSurface(text);
-		text = TTF_RenderUTF8_Blended(font, str, color==-1?gray:(color?pink:white));
-	}
 	
 	// SDL_FillRect(surface, &(SDL_Rect){x,y,text->w,text->h}, white_rgb); // TODO: tmp
 	
@@ -738,7 +877,7 @@ int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int wi
 
 SDL_Surface* GFX_getText(char* text, int size, int color) {
 	TTF_Font* font = size==0?font_s:(size==1?font_m:font_l);
-	return TTF_RenderUTF8_Blended(font, text, color?pink:white);
+	return TTF_RenderUTF8_Blended(font, text, color?dark_text:white);
 }
 
 void GFX_blitBattery(SDL_Surface* surface, int x, int y) {

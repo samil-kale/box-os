@@ -39,14 +39,12 @@
 #define MINUI_VOLDN		SDLK_LSUPER
 #define MINUI_VOLUP		SDLK_RSUPER
 
-#define PINK_TRIAD 0xd4,0x98,0xab
-#define BRONZE_TRIAD 0xa1,0x74,0x82
 #define WHITE_TRIAD 0xff,0xff,0xff
-#define GRAY_TRIAD 0x66,0x66,0x66
-#define SHADOW25_TRIAD 0xa1,0x87,0x47
-#define SHADOW50_TRIAD 0x68,0x5a,0x35
+#define BLACK_TRIAD 0x00,0x00,0x00
+#define GRAY_TRIAD 0x99,0x99,0x99 // button labels
+#define DARK_GRAY_TRIAD 0x26,0x26,0x26 // pills, text on white
+#define DARK_TEXT_TRIAD 0x66,0x66,0x66 // secondary text on black
 #define DISABLED_TRIAD 0xda,0xda,0xda
-#define DISABLED_SHADOW_TRIAD 0xc4,0xc4,0xc4
 
 typedef enum ButtonIndex {
 	kButtonUp = 0,
@@ -109,17 +107,13 @@ typedef struct UnionScreen {
 	struct {
 		
 		// TODO: break up into {size,oy} structs by size
+		int tiny_size;
 		int small_size;
 		int medium_size;
 		int large_size;
 		int small_oy;
 		int medium_oy;
 		int large_oy;
-		
-		struct {
-			int ox;
-			int oy;
-		} shadow;
 	} font;
 	
 	struct {
@@ -128,7 +122,6 @@ typedef struct UnionScreen {
 			int oy;
 			int ox_A;
 			int ox_B;
-			int ox_X;
 			int ox_Y;
 		} text;
 	} button;
@@ -157,42 +150,36 @@ typedef struct UnionScreen {
 	} settings;
 	
 	struct {
-		int top; // TODO: why is this top and not y?
 		int left;
 		int right;
 		int gutter;
 	} buttons;
 	
+	struct { // pills of the launcher
+		int padding; // distance to the screen edges
+		int size; // height of a pill
+		int inset; // left and right inside a pill with more than one icon
+		int button_size;
+		int button_margin;
+		int icon_gap; // between the wifi and the battery icon
+		struct {
+			int ox; // distance to the icon
+			int width;
+			int height;
+		} bar; // brightness and volume
+	} group;
+
 	struct { // main
 		struct {
-			int x;
-			int y;
-		} settings;
-
-		struct {
-			int x;
-			int y;
-		} battery;
-
-		struct {
-			int x;
-			int y;
-		} logo;
-
-		struct {
 			int row_count;
+			int x;
 			int y;
-			int ox;
+			int ox; // text inset in the selected pill
 			int oy;
 			int row_height;
 			int alt_ox;
 			int alt_oy;
 		} list;
-
-		struct {
-			int x;
-			int y;
-		} wifi;
 	} main;
 	
 	struct { // menu
@@ -248,6 +235,7 @@ typedef struct UnionScreen {
 			int oy;
 			int line_height;
 			int row_height;
+			int pill_ox; // inset of the selected pill in the window
 		} list;
 		
 		struct {
@@ -308,13 +296,17 @@ SDL_Surface* GFX_loadImage(char* path); // only meant for system images, not arb
 int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y);
 int GFX_blitPill(SDL_Surface* surface, char* btxt, char* htxt, int x, int y);
 int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, int bx);
-void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row);
-int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force);
+void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width); // circle: the round ends, color_rgb: its color
+int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right); // pairs: button,hint,...,NULL, returns the width
+int GFX_blitHardwareGroup(SDL_Surface* surface); // wifi and battery, returns the width
+int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_value, int max_value); // icon=0:brightness,1:volume,2:mute, returns the width
+void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row, int available_width);
+int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force, int available_width);
 void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color); // color=0:black,1:white
-void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width, int height); // gold, centered in rect, multiline okay!
-int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color, int has_shadow); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=0:white,1:gold, no multiline
+void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width, int height); // white, centered in rect, multiline okay!
+int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray, no multiline
 
-SDL_Surface* GFX_getText(char* text, int size, int color);
+SDL_Surface* GFX_getText(char* text, int size, int color); // color=0:white,1:dark text
 void GFX_blitBattery(SDL_Surface* surface, int x, int y);
 void GFX_blitSettings(SDL_Surface* surface, int x, int y, int icon, int value, int min_value, int max_value); // icon=0:brightness,1:volume,2:mute
 void GFX_blitWifi(SDL_Surface* surface, int x, int y);

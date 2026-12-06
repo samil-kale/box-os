@@ -17,7 +17,7 @@
  *
  */
 
-#define PINK_TRIAD  0xd4,0x98,0xab
+#define GRAY_TRIAD  0x99,0x99,0x99
 #define kLineHeight 48
 #define kCharWidth  28
 
@@ -170,12 +170,12 @@ int main(int argc , char* argv[]) {
 	if (font == NULL) { TTF_Quit(); munmap(fb0_map, map_size); close(fb0_fd); return -1; }
 	//TTF_SetFontKerning(font, 0);
 
-	SDL_Color pink = {PINK_TRIAD};
+	SDL_Color gray = {GRAY_TRIAD};
 	SDL_Color white = {255,255,255};
 	SDL_Surface* text;
 
 	if (prompt) {
-		text = TTF_RenderUTF8_Blended(font, prompt, pink);
+		text = TTF_RenderUTF8_Blended(font, prompt, white);
 		blit(fb0_map,640,480,text->pixels,text->w,text->h,30,16);
 		SDL_FreeSurface(text);
 	}
@@ -196,7 +196,7 @@ int main(int argc , char* argv[]) {
 					if (kbd[i] == ' ') {
 						fill(fb0_map, 20, 32, x, y-10, (i == key) ? 0xFFFFFFFF : 0);
 					} else {
-						text = TTF_RenderGlyph_Blended(font, alt ? kbd_alt[i] : kbd[i], (key == i) ? white : pink);
+						text = TTF_RenderGlyph_Blended(font, alt ? kbd_alt[i] : kbd[i], (key == i) ? white : gray);
 						int miny;
 						TTF_GlyphMetrics(font, alt ? kbd_alt[i] : kbd[i], 0, 0, &miny, 0, 0);
 						blit(fb0_map,640,480,text->pixels,text->w,text->h,x,y-miny);

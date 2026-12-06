@@ -1553,8 +1553,6 @@ int main (int argc, char *argv[]) {
 	GFX_init();
 	GFX_ready();
 	
-	SDL_Surface* logo = GFX_loadImage("logo.png");
-	
 	Menu_init();
 	
 	Input_reset();
@@ -1572,6 +1570,7 @@ int main (int argc, char *argv[]) {
 	unsigned long power_start = 0;
 	unsigned long wifi_start = 0;
 	int wifi_state = -1;
+	int group_width = 0; // of the pill at the top right, the first row ends there
 	while (!quit) {
 		unsigned long frame_start = SDL_GetTicks();
 		
@@ -1845,14 +1844,12 @@ int main (int argc, char *argv[]) {
 
 		if (dirty) {
 			SDL_FillRect(screen, NULL, 0);
-			SDL_BlitSurface(logo, NULL, screen, &(SDL_Rect){Screen.main.logo.x,Screen.main.logo.y});
 
 			if (show_setting) {
-				GFX_blitSettings(screen, Screen.main.settings.x, Screen.main.settings.y, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
+				group_width = GFX_blitSettingsGroup(screen, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
 			}
 			else {
-				GFX_blitBattery(screen, Screen.main.battery.x, Screen.main.battery.y);
-				GFX_blitWifi(screen, Screen.main.wifi.x, Screen.main.wifi.y);
+				group_width = GFX_blitHardwareGroup(screen);
 				wifi_start = now;
 				wifi_state = lastWifiState;
 			}
@@ -1921,7 +1918,8 @@ int main (int argc, char *argv[]) {
 					int selected_row = top->selected - top->start;
 					for (int i=top->start,j=0; i<top->end; i++,j++) {
 						Entry* entry = top->entries->items[i];
-						GFX_blitMenu(screen, entry->name, entry->path, entry->unique, j, selected_row);
+						int available_width = Screen.width - (2 * Screen.main.list.x) - (j==0 ? group_width : 0);
+						GFX_blitMenu(screen, entry->name, entry->path, entry->unique, j, selected_row, available_width);
 					}
 				}
 				else {
@@ -1930,26 +1928,25 @@ int main (int argc, char *argv[]) {
 			}
 
 			if (can_resume && !show_version) {
-				if (strlen(HINT_RESUME)>1) GFX_blitPill(screen, HINT_RESUME, "RESUME", Screen.buttons.left, Screen.buttons.top);
-				else GFX_blitButton(screen, HINT_RESUME, "RESUME", Screen.buttons.left, Screen.buttons.top, Screen.button.text.ox_X);
+				GFX_blitButtonGroup(screen, (char*[]){ HINT_RESUME,"RESUME", NULL }, 0);
 			}
 			else {
-				GFX_blitPill(screen, HINT_SLEEP, "SLEEP", Screen.buttons.left, Screen.buttons.top);
+				GFX_blitButtonGroup(screen, (char*[]){ HINT_SLEEP,"SLEEP", NULL }, 0);
 			}
 
 			if (show_version) {
-				GFX_blitButton(screen, "B", "BACK", -Screen.buttons.right, Screen.buttons.top, Screen.button.text.ox_B);
+				GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
 			}
 			else if (total==0) {
 				if (stack->count>1) {
-					GFX_blitButton(screen, "B", "BACK", -Screen.buttons.right, Screen.buttons.top, Screen.button.text.ox_B);
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
 				}
 			}
+			else if (stack->count>1) {
+				GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
+			}
 			else {
-				int button_width = GFX_blitButton(screen, "A", "OPEN", -Screen.buttons.right, Screen.buttons.top, Screen.button.text.ox_A);
-				if (stack->count>1) {
-					GFX_blitButton(screen, "B", "BACK", -(Screen.buttons.right+button_width+Screen.buttons.gutter),Screen.buttons.top, Screen.button.text.ox_B);
-				}
+				GFX_blitButtonGroup(screen, (char*[]){ "A","OPEN", NULL }, 1);
 			}
 		}
 
@@ -1957,7 +1954,8 @@ int main (int argc, char *argv[]) {
 		if (total>0) {
 			int selected_row = top->selected - top->start;
 			Entry* entry = top->entries->items[top->selected];
-			if (GFX_scrollMenu(screen, entry->name, entry->path, entry->unique, selected_row, top->selected, was_dirty, dirty)) dirty = 1;
+			int available_width = Screen.width - (2 * Screen.main.list.x) - (selected_row==0 ? group_width : 0);
+			if (GFX_scrollMenu(screen, entry->name, entry->path, entry->unique, selected_row, top->selected, was_dirty, dirty, available_width)) dirty = 1;
 		}
 
 		if (dirty) {
@@ -1972,8 +1970,6 @@ int main (int argc, char *argv[]) {
 
 	SDL_FillRect(screen, NULL, 0);
 	SDL_Flip(screen);
-
-	SDL_FreeSurface(logo);
 
 	Menu_quit();
 	GFX_quit();

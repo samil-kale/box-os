@@ -20,6 +20,7 @@ static SDL_Surface* slot_dot_selected;
 static SDL_Surface* slot_dot_resume;
 static SDL_Surface* arrow;
 static SDL_Surface* arrow_highlighted;
+static SDL_Surface* pill_menu;
 static SDL_Surface* no_preview;
 static SDL_Surface* empty_slot;
 
@@ -62,8 +63,9 @@ __attribute__((constructor)) static void init(void) {
 	slot_dot_resume = GFX_loadImage("slot-dot-resume.png");
 	arrow = GFX_loadImage("arrow.png");
 	arrow_highlighted = GFX_loadImage("arrow-highlighted.png");
-	no_preview = GFX_getText("No Preview", 0, 1);
-	empty_slot = GFX_getText("Empty Slot", 0, 1);
+	pill_menu = GFX_loadImage("pill-menu.png");
+	no_preview = GFX_getText("No Preview", 0, 0);
+	empty_slot = GFX_getText("Empty Slot", 0, 0);
 }
 __attribute__((destructor)) static void quit(void) {
 	SDL_FreeSurface(overlay);
@@ -73,6 +75,7 @@ __attribute__((destructor)) static void quit(void) {
 	SDL_FreeSurface(slot_dot_resume);
 	SDL_FreeSurface(arrow);
 	SDL_FreeSurface(arrow_highlighted);
+	SDL_FreeSurface(pill_menu);
 	SDL_FreeSurface(no_preview);
 	SDL_FreeSurface(empty_slot);
 }
@@ -425,7 +428,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 
 	SDL_FillRect(cache, &(SDL_Rect){0,0,Screen.width,Screen.menu.bar_height}, 0);
 
-	GFX_blitText(cache, rom_name, 1, Screen.menu.title.x, Screen.menu.title.y, Screen.menu.title.width, 1, 0);
+	GFX_blitText(cache, rom_name, 1, Screen.menu.title.x, Screen.menu.title.y, Screen.menu.title.width, 0);
 	
 	GFX_blitWindow(cache, Screen.menu.window.x, Screen.menu.window.y, Screen.menu.window.width, Screen.menu.window.height, 1);
 	
@@ -433,9 +436,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	
 	Input_reset();
 	
-	int pink_rgb = SDL_MapRGB(screen->format, PINK_TRIAD);
-	int gray_rgb = SDL_MapRGB(screen->format, DISABLED_TRIAD);
-	SDL_Color pink = (SDL_Color){PINK_TRIAD};
+	int dark_gray_rgb = SDL_MapRGB(screen->format, DARK_GRAY_TRIAD);
 	SDL_Color white = (SDL_Color){WHITE_TRIAD};
 	
 	int status = kStatusContinue;
@@ -715,14 +716,13 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			for (int i=0; i<kItemCount; i++) {
 				char* item = items[i];
 				int disabled = !state_support && (i==kItemSave || i==kItemLoad);
-				int color = disabled ? -1 : 1; // gray or gold
+				int color = disabled ? -1 : 1; // disabled or dark gray
 				if (i==selected) {
-					int bg_color_rgb = disabled ? gray_rgb : pink_rgb;
-					SDL_FillRect(screen, &(SDL_Rect){Screen.menu.window.x,Screen.menu.list.y+(i*Screen.menu.list.line_height)-((Screen.menu.list.row_height-Screen.menu.list.line_height)/2),Screen.menu.window.width,Screen.menu.list.row_height}, bg_color_rgb);
+					GFX_blitPillShape(screen, pill_menu, dark_gray_rgb, Screen.menu.window.x+Screen.menu.list.pill_ox, Screen.menu.list.y+(i*Screen.menu.list.line_height)-((Screen.menu.list.row_height-Screen.menu.list.line_height)/2), Screen.menu.window.width-(2*Screen.menu.list.pill_ox));
 					if (!disabled) color = 0; // white
 				}
 
-				GFX_blitText(screen, item, 2, Screen.menu.list.x, Screen.menu.list.y+(i*Screen.menu.list.line_height)+Screen.menu.list.oy, 0, color, i==selected);
+				GFX_blitText(screen, item, 2, Screen.menu.list.x, Screen.menu.list.y+(i*Screen.menu.list.line_height)+Screen.menu.list.oy, 0, color);
 
 				if ((state_support && (i==kItemSave || i==kItemLoad)) || (total_discs>1 && i==kItemContinue)) {
 					SDL_BlitSurface(i==selected?arrow_highlighted:arrow, NULL, screen, &(SDL_Rect){Screen.menu.window.x+Screen.menu.window.width-(arrow->w+Screen.menu.arrow.ox),Screen.menu.list.y+(i*Screen.menu.list.line_height)+Screen.menu.arrow.oy});
@@ -732,7 +732,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			// disc change
 			if (total_discs>1 && selected==kItemContinue) {
 				GFX_blitWindow(screen, Screen.menu.preview.x, Screen.menu.preview.y, Screen.menu.preview.width, Screen.menu.list.row_height+(Screen.menu.disc.oy*2), 1);
-				GFX_blitText(screen, disc_name, 2, Screen.menu.preview.x+Screen.menu.disc.ox, Screen.menu.list.y+Screen.menu.list.oy, 0, 1, 0);
+				GFX_blitText(screen, disc_name, 2, Screen.menu.preview.x+Screen.menu.disc.ox, Screen.menu.list.y+Screen.menu.list.oy, 0, 1);
 			}
 			// slot preview
 			else if (state_support && (selected==kItemSave || selected==kItemLoad)) {
