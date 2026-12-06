@@ -335,7 +335,7 @@ int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, i
 }
 void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color) {
 	SDL_Surface* bg = color==2 ? bg_dark_gray : (color ? bg_white : bg_black);
-	int color_rgb = color==2 ? SDL_MapRGB(bg->format, DARK_GRAY_TRIAD) : (color ? SDL_MapRGB(bg->format, WHITE_TRIAD) : 0);
+	int color_rgb = color==2 ? SDL_MapRGB(surface->format, DARK_GRAY_TRIAD) : (color ? SDL_MapRGB(surface->format, WHITE_TRIAD) : 0);
 	int hw = (bg->w / 2);
 	int hh = (bg->h / 2);
 	
