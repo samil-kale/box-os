@@ -80,11 +80,20 @@ void QuitSettings(void) {
 	if (is_host) shm_unlink(SHM_KEY);
 }
 static inline void SaveSettings(void) {
-	int fd = open(SettingsPath, O_CREAT|O_WRONLY, 0644);
+	// skip the write when the file already holds these settings, eg. InitSettings() applying them again
+	Settings saved;
+	int fd = open(SettingsPath, O_RDONLY);
+	if (fd>=0) {
+		int size = read(fd, &saved, shm_size);
+		close(fd);
+		if (size==shm_size && !memcmp(&saved, settings, shm_size)) return;
+	}
+
+	fd = open(SettingsPath, O_CREAT|O_WRONLY, 0644);
 	if (fd>=0) {
 		write(fd, settings, shm_size);
+		fsync(fd); // only this file, sync() would flush the whole card on every volume step
 		close(fd);
-		sync();
 	}
 }
 
