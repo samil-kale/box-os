@@ -15,11 +15,10 @@ endif
 BUILD_ARCH!=uname -m
 BUILD_HASH!=git rev-parse --short HEAD
 BUILD_TIME!=date "+%Y-%m-%d %H:%M:%S %Z"
-BUILD_REPO=https://github.com/anzz1/DotUI-X
 BUILD_GCC:=$(shell $(CROSS_COMPILE)gcc -dumpfullversion -dumpversion)
 
 RELEASE_TIME!=date +%Y%m%d
-RELEASE_BASE=DotUI-X-$(RELEASE_TIME)
+RELEASE_BASE=tiny-ui-$(RELEASE_TIME)
 RELEASE_DOT!=find ./releases/. -regex ".*/$(RELEASE_BASE)-[0-9]+-base\.zip" -printf '.' | wc -m
 RELEASE_NAME=$(RELEASE_BASE)-$(RELEASE_DOT)
 

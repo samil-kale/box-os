@@ -1,4 +1,4 @@
-# DotUI-X
+# tiny-ui
 
 ## Build instructions
 
@@ -37,10 +37,10 @@ or connect via SSH - IP: localhost:2222 / User: docker / Pass: empty
 ### 2. Build
 
 1. Clone the repository  
-`git clone --recurse-submodules https://github.com/anzz1/DotUI-X.git`
+`git clone --recurse-submodules <repository url>`
 
 2. Build the app  
-`cd DotUI-X`  
+`cd tiny-ui`  
 `make`
 
 3. The built package can be found in the `releases` folder

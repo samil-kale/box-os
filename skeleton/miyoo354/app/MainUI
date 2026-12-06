@@ -2,7 +2,7 @@
 
 update_fail() {
 	./blank
-	./say "DotUI installation files missing!"$'\n'"Please reinstall them to the SD card."$'\n\n'"Press any key to power off."
+	./say "tiny-ui installation files missing!"$'\n'"Please reinstall them to the SD card."$'\n\n'"Press any key to power off."
 	read -n1 < /dev/input/event0
 	sleep 1
 	while true; do
@@ -28,13 +28,13 @@ fi
 
 # figure out what we're doing here
 if [ -d "$SYSTEM_PATH" ]; then
-	./say "Updating DotUI"
+	./say "Updating tiny-ui"
 	NOUN=Update
 	JUST_UPDATED=1
 	rm -rf "$OLD_SYSTEM_PATH"
 	mv "$SYSTEM_PATH" "$OLD_SYSTEM_PATH"
 else
-	./say "Installing DotUI"
+	./say "Installing tiny-ui"
 	NOUN=Installation
 	JUST_INSTALLED=1
 fi

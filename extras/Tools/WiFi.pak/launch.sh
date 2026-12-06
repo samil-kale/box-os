@@ -7,7 +7,7 @@ mkdir -p "$USERDATA_PATH/.wifi"
 
 if [ ! -f /mnt/SDCARD/.system/paks/WiFi.pak/8188fu.ko ]; then
 	show okay.png
-	say "WiFi driver is missing!"$'\n'"Please reinstall DotUI."
+	say "WiFi driver is missing!"$'\n'"Please reinstall tiny-ui."
 	confirm any
 	exit 0
 fi
