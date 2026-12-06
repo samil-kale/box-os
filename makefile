@@ -71,8 +71,6 @@ emu:
 tools:
 	cd ./third-party/DinguxCommander && make -j
 	cd ./third-party/screenshot && make
-	cd ./third-party/logotweak/logomake && make
-	cd ./third-party/logotweak/logowrite && make
 	cd ./third-party/st-sdl && make platform=miyoomini
 	cd ./third-party/dropbear-embedded && make
 	cd ./src/clock && make
@@ -141,13 +139,6 @@ payload:
 	cp ./third-party/st-sdl/st ./build/EXTRAS/Tools/Terminal.pak/
 	cp ./third-party/dropbear-embedded/dropbear ./build/EXTRAS/Tools/SSH.pak/
 	cp ./third-party/vvvvvv/vvvvvv "./build/EXTRAS/Roms/Native Games (SH)/VVVVVV/"
-	# cp -R ./bits/bootlogos/pak/. ./build/EXTRAS/Tools/Single-use/bootlogo.tmp
-	# cp ./third-party/logotweak/logomake/logomake ./build/EXTRAS/Tools/Single-use/bootlogo.tmp/
-	# cp ./third-party/logotweak/logowrite/logowrite ./build/EXTRAS/Tools/Single-use/bootlogo.tmp/
-	# cd ./build/EXTRAS/Tools/Single-use/ && cp -R ./bootlogo.tmp/. "02) Remove MiniUI Boot Logo.pak"
-	# cp -R ./bits/bootlogos/miniui/. ./build/EXTRAS/Tools/Single-use/bootlogo.tmp/
-	# cd ./build/EXTRAS/Tools/Single-use/ && cp -R ./bootlogo.tmp/. "02) Add MiniUI Boot Logo.pak"
-	# rm -rf ./build/EXTRAS/Tools/Single-use/bootlogo.tmp
 
 bundle:
 	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/
@@ -195,9 +186,6 @@ clean:
 	cd ./third-party/libmamedb && make clean
 	cd ./third-party/DinguxCommander && make clean
 	cd ./third-party/latency_reduction && make clean
-	cd ./third-party/logotweak/logomake && make clean
-	cd ./third-party/logotweak/logoread && make clean
-	cd ./third-party/logotweak/logowrite && make clean
 	cd ./third-party/picoarch && make platform=miyoomini clean-all
 	cd ./third-party/screenshot && make clean
 	cd ./third-party/st-sdl && make platform=miyoomini clean
