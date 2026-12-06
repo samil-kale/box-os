@@ -28,9 +28,7 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 	GIT_SINGLE_BRANCH=--single-branch
 endif
 
-# Extra cores that build
-# EXTRA_CORES += mame2003_plus snes9x2005_plus snes9x2005 genesis-plus-gx beetle-vb fbalpha2012_neogeo
-CORES = gambatte gpsp fceumm pcsx_rearmed picodrive pokemini mgba mgba_sgb smsplus-gx beetle-pce-fast nxengine mednafen_supafaust
+CORES =gambatte gpsp fceumm pcsx_rearmed picodrive pokemini mgba mgba_sgb smsplus-gx beetle-pce-fast nxengine mednafen_supafaust
 CORES+= fake-08 prboom beetle-ngp beetle-supergrafx mame2000 xrick $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
@@ -47,15 +45,9 @@ nxengine_REVISION = 1f371e51c7a19049e00f4364cbe9c68ca08b303a # known good revisi
 mednafen_supafaust_REPO = https://github.com/libretro/supafaust
 mednafen_supafaust_REVISION = 75c658cce454e58ae04ea252f53a31c60d61548e # known good revision
 
-snes9x2005_plus_REPO = https://github.com/libretro/snes9x2005
-snes9x2005_plus_FLAGS = USE_BLARGG_APU=1
-
 beetle-pce-fast_REPO = https://github.com/libretro/beetle-pce-fast-libretro
 beetle-pce-fast_CORE = mednafen_pce_fast_libretro.so
 beetle-pce-fast_REVISION = c7d3c17ce7aafc71ff58914d2dd0a5be30df11d1 # known good revision
-
-beetle-vb_REPO = https://github.com/libretro/beetle-vb-libretro
-beetle-vb_CORE = mednafen_vb_libretro.so
 
 beetle-ngp_REPO = https://github.com/libretro/beetle-ngp-libretro
 beetle-ngp_CORE = mednafen_ngp_libretro.so
@@ -66,36 +58,17 @@ beetle-supergrafx_CORE = mednafen_supergrafx_libretro.so
 # use known good revision before 6-button patches
 beetle-supergrafx_REVISION = f97cec678464dcb34d67493eb5edf8c505f4d10c
 
-bluemsx_REPO = https://github.com/libretro/blueMSX-libretro
-
-fbalpha2012_BUILD_PATH = cores/fbalpha2012/svn-current/trunk
-fbalpha2012_MAKEFILE = makefile.libretro
-
-fbalpha2012_neogeo_REPO = https://github.com/anzz1/fbalpha2012_neogeo
-
-fbalpha2012_cps1_REVISION = c314f4c9f1d4d4482bf9ff2d4807d20960e79cad
-
-fbalpha2012_cps2_REVISION = 0fb34a633119ea3119532a03d79f6f2687ab5e52
-
 fceumm_REPO = https://github.com/libretro/libretro-fceumm
 fceumm_MAKEFILE = Makefile.libretro
 fceumm_REVISION = ad2c71d8b6ce1f7b99b2d4cade3bd139b67f3efa # known good revision
-
-fmsx_REPO = https://github.com/libretro/fmsx-libretro
 
 gambatte_REPO = https://github.com/libretro/gambatte-libretro
 gambatte_REVISION = 90701d6e5d68d31ead49f92f222c144c44a2645c # known good revision
 
 gpsp_REVISION = 7f07da9ade8e0654d8579edaf868002719941d11 # known good revision
 
-snes9x_REPO = https://github.com/libretro/snes9x
-
-gme_REPO = https://github.com/libretro/libretro-gme
-
 mame2000_REPO = https://github.com/libretro/mame2000-libretro
 mame2000_REVISION = 720b8ad4cbd76abd57b9aeced9ba541dc8476f7f # known good revision
-
-mame2003_plus_REPO = https://github.com/libretro/mame2003-plus-libretro
 
 pcsx_rearmed_MAKEFILE = Makefile.libretro
 pcsx_rearmed_REPO = https://github.com/anzz1/pcsx_rearmed
@@ -114,14 +87,9 @@ prboom_REPO = https://github.com/libretro/libretro-prboom
 # use known good revision
 prboom_REVISION = 47a95e921e9f1e5928730b7369d14129769fa475
 
-quicknes_REPO = https://github.com/libretro/QuickNES_Core
-
 smsplus-gx_MAKEFILE = Makefile.libretro
 smsplus-gx_CORE = smsplus_libretro.so
 smsplus-gx_REVISION = 60af17ddb2231ba98f4ed1203e2a2f58d08ea088 # known good revision
-
-genesis-plus-gx_MAKEFILE = Makefile.libretro
-genesis-plus-gx_CORE = genesis_plus_gx_libretro.so
 
 # 0.10.0
 # mgba_REVISION = ec5ecb26deba8d7ac830fc66ade9fac0eeaeb4ae
@@ -136,19 +104,12 @@ mgba_sgb_REVISION = 5d48e0744059ebf38a4e937b256ffd5df4e0d103
 xrick_REPO = https://github.com/libretro/xrick-libretro
 xrick_REVISION = c433c1080409fefcfb69d66dc6416967ff5f6735 # known good version
 
-ifeq ($(platform), trimui)
-	OBJS += source/plat_trimui.o
-	CFLAGS += -mcpu=arm926ej-s -mtune=arm926ej-s -fno-PIC -DCONTENT_DIR='"/mnt/SDCARD/Roms"'
-	LDFLAGS += -fno-PIC
-else ifeq ($(platform), miyoomini)
+ifeq ($(platform), miyoomini)
 	OBJS += source/plat_miyoomini.o
 	CFLAGS += -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -march=armv7ve+simd -fPIC -DCONTENT_DIR='"/mnt/SDCARD/Roms"'
 	LDFLAGS += -fPIC -lmi_sys -lmi_gfx
 	MMENU=1
 	# PATCH=patch
-else ifeq ($(platform), unix)
-	OBJS += source/plat_linux.o
-	LDFLAGS += -fPIE
 endif
 
 ifeq ($(DEBUG), 1)
@@ -193,8 +154,6 @@ print-%:
 all: $(BIN) cores
 
 plat_miyoomini.o: plat_sdl.c
-plat_trimui.o: plat_sdl.c
-plat_linux.o: plat_sdl.c
 
 $(BIN): $(OBJS)
 	mkdir -p output
