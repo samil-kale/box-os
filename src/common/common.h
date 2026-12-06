@@ -11,6 +11,7 @@
 #define MIN_BRIGHTNESS 0
 #define MAX_BRIGHTNESS 10
 
+#define HINT_SLEEP "POWER"
 #define HINT_RESUME "X"
 #define HINT_FAV "Y"
 

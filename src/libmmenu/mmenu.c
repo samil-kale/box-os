@@ -782,6 +782,9 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			} else if (state_delete == 1) {
 				GFX_blitButtonGroup(screen, (char*[]){ "Y","DELETE", NULL }, 0);
 			}
+			else {
+				GFX_blitButtonGroup(screen, (char*[]){ HINT_SLEEP,"SLEEP", NULL }, 0);
+			}
 			// TODO: change ACT to OKAY?
 			GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","ACT", NULL }, 1);
 			// TODO: /can this be cached?

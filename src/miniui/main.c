@@ -1930,6 +1930,9 @@ int main (int argc, char *argv[]) {
 			if (can_resume && !show_version) {
 				GFX_blitButtonGroup(screen, (char*[]){ HINT_RESUME,"RESUME", NULL }, 0);
 			}
+			else {
+				GFX_blitButtonGroup(screen, (char*[]){ HINT_SLEEP,"SLEEP", NULL }, 0);
+			}
 
 			if (show_version) {
 				GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
