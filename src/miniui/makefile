@@ -38,7 +38,7 @@ CFLAGS += -I$(INCLUDEDIR) -I. -I../common -DPLATFORM_$(shell echo $(PLATFORM) | 
 CFLAGS += $(LIBS) -rdynamic
 
 all:
-	$(CC) -o $(TARGET) main.c ../common/common.c $(CFLAGS)
+	$(CC) -o $(TARGET) main.c ../common/common.c ../common/input.c ../common/gfx.c ../common/power.c $(CFLAGS)
 
 clean:
 	rm -f $(TARGET)

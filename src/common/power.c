@@ -1,0 +1,234 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <dirent.h>
+#include <signal.h>
+#include <SDL/SDL.h>
+
+#include <sys/socket.h>
+#include <sys/ioctl.h>
+#include <linux/i2c.h>
+#include <linux/i2c-dev.h>
+#include <net/if.h>
+#include <arpa/inet.h>
+
+#include "common.h"
+#include <msettings.h>
+
+static int can_poweroff = 1;
+void disablePoweroff(void) {
+	can_poweroff = 0;
+}
+
+void waitForWake(void) {
+	SDL_Event event;
+	int wake = 0;
+	unsigned long sleep_ticks = SDL_GetTicks();
+	while (!wake) {
+		while (SDL_PollEvent(&event)) {
+			if (event.type==SDL_KEYUP) {
+				SDLKey key = event.key.keysym.sym;
+				if (key==MINUI_POWER) {
+					wake = 1;
+					break;
+				}
+			}
+		}
+		SDL_Delay(200);
+		if (can_poweroff && SDL_GetTicks()-sleep_ticks>=120000) { // increased to two minutes
+			if (isCharging_rt()) sleep_ticks += 60000; // check again in a minute
+			else powerOff();
+		}
+	}
+	return;
+}
+
+static void signalProcess(char* name, int sig) { // like killall -s
+	DIR* proc = opendir("/proc");
+	if (!proc) return;
+	struct dirent* entry;
+	while ((entry=readdir(proc))) {
+		int pid = atoi(entry->d_name);
+		if (pid<=0) continue;
+		
+		// getFile() can't read it, files in /proc report a size of 0
+		char comm_path[64];
+		snprintf(comm_path, sizeof(comm_path), "/proc/%i/comm", pid);
+		FILE* file = fopen(comm_path, "r");
+		if (!file) continue;
+		char comm[32];
+		if (fgets(comm, sizeof(comm), file)) {
+			trimTrailingNewlines(comm);
+			if (exactMatch(comm, name)) kill(pid, sig);
+		}
+		fclose(file);
+	}
+	closedir(proc);
+}
+void fauxSleep(void) {
+	GFX_clear();
+	Input_reset();
+	
+	enterSleep();
+	signalProcess("keymon", SIGSTOP);
+	waitForWake();
+	signalProcess("keymon", SIGCONT);
+	exitSleep();
+}
+
+int isCharging(void) {
+	return exists("/tmp/charging");
+}
+
+//	mmplus axp223 (adapted from MinUI)
+#define	AXPDEV	"/dev/i2c-1"
+#define	AXPID	(0x34)
+
+//	AXP223 registers
+//		00 .. bit2: battery current direction 0: discharging, 1: charging
+#define AXP_PWR_STATUS	0x00
+
+static int axp_read(unsigned char address) {
+	struct i2c_msg msg[2];
+	struct i2c_rdwr_ioctl_data packets;
+	unsigned char val;
+	int ret;
+	int fd = open(AXPDEV, O_RDWR);
+	if (fd<0) return -1;
+	ioctl(fd, I2C_TIMEOUT, 5);
+	ioctl(fd, I2C_RETRIES, 1);
+
+	msg[0].addr = AXPID;
+	msg[0].flags = 0;
+	msg[0].len = 1;
+	msg[0].buf = &address;
+	msg[1].addr = AXPID;
+	msg[1].flags = I2C_M_RD;
+	msg[1].len = 1;
+	msg[1].buf = &val;
+
+	packets.nmsgs = 2;
+	packets.msgs = &msg[0];
+	ret = ioctl(fd, I2C_RDWR, &packets);
+
+	close(fd);
+	if (ret<0) return -1;
+	return val;
+}
+
+int isCharging_rt(void) {
+	int status = axp_read(AXP_PWR_STATUS);
+	if (status<0) return 0;
+
+	int is_charging = (status & 0x04) > 0;
+	if (exists("/tmp/charging")) {
+		if (!is_charging) unlink("/tmp/charging");
+	} else if (is_charging) {
+		touch("/tmp/charging");
+	}
+	return is_charging;
+}
+
+#define GOVERNOR_PATH "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
+static char governor[128];
+
+void enterSleep(void) {
+	//SetRawVolume(-60);
+	SetMute(1);
+	// SetRawBrightness(0);
+	putInt("/sys/class/gpio/export", 4);
+	putFile("/sys/class/gpio/gpio4/direction", "out");
+	putInt("/sys/class/gpio/gpio4/value", 0);
+	
+	// save current governor (either ondemand or performance)
+	getFile(GOVERNOR_PATH, governor, 128);
+	trimTrailingNewlines(governor);
+
+	putFile(GOVERNOR_PATH, "powersave");
+	sync();
+}
+void exitSleep(void) {
+	putInt("/sys/class/gpio/gpio4/value", 1);
+	putInt("/sys/class/gpio/unexport", 4);
+	putInt("/sys/class/pwm/pwmchip0/export", 0);
+	putInt("/sys/class/pwm/pwmchip0/pwm0/enable",0);
+	putInt("/sys/class/pwm/pwmchip0/pwm0/enable",1);
+	// SetBrightness(GetBrightness());
+	SetMute(0);
+	SetVolume(GetVolume());
+	
+	// restore previous governor
+	putFile(GOVERNOR_PATH, governor);
+}
+
+int preventAutosleep(void) {
+	return isCharging();
+}
+
+void powerOff(void) {
+	if (can_poweroff) {
+		putenv("SDL_FBCON_DONT_CLEAR=1");
+		char* msg = exists(kAutoResumePath) ? "Quicksave created,\npowering off" : "Powering off";
+		SDL_Surface* screen = SDL_GetVideoSurface();
+		SDL_FillRect(screen, NULL, 0);
+		GFX_blitBodyCopy(screen, msg, 0,0,Screen.width,Screen.height);
+		SDL_Flip(screen);
+		SDL_Quit();
+		unlink("/tmp/miniui_exec");
+		sync();
+		sleep(1);
+		exit(0);
+		//while(1) {
+		//	execlp("shutdown", "shutdown", NULL);
+		//	pause(); // we will never reach here when execlp is successful
+		//}
+		//system("shutdown");
+		//while (1) pause();
+	}
+}
+
+int lastWifiState = 0;
+int isWifiOn(void) {
+	static char full_path[256];
+	snprintf(full_path, sizeof(full_path), "%s/%s", Paths.userdataDir, ".wifi/wifi_on.txt");
+	return exists(full_path);
+}
+
+int isWifiConnected(void) {
+	const char ifname[IFNAMSIZ - 1] = "wlan0";
+	int fd, n;
+	struct ifreq ifr;
+	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	ifr.ifr_addr.sa_family = AF_INET;
+	memcpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+	n = ioctl(fd, SIOCGIFADDR, &ifr);
+	close(fd);
+	return (n == 0);
+}
+
+int getWifiState(void) {
+	if (!isWifiOn()) lastWifiState=0;
+	else if (!isWifiConnected()) lastWifiState=1;
+	else lastWifiState=2;
+	return lastWifiState;
+}
+
+char local_ip[16];
+char* getLocalIp(void) {
+	const char ifname[IFNAMSIZ - 1] = "wlan0";
+	int fd, n;
+	struct ifreq ifr;
+	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	ifr.ifr_addr.sa_family = AF_INET;
+	memcpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+	n = ioctl(fd, SIOCGIFADDR, &ifr);
+	close(fd);
+	if (n) {
+		local_ip[0] = 0;
+		return 0;
+	}
+	strcpy(local_ip, inet_ntoa(((struct sockaddr_in*)&ifr.ifr_addr)->sin_addr));
+	return local_ip;
+}

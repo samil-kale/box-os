@@ -42,13 +42,13 @@ CFLAGS += -Wl,--no-as-needed
 LDFLAGS = $(CFLAGS) $(LIBS)
 
 all:
-	$(CC) -c -fpic $(TARGET).c ../common/common.c $(CFLAGS)
-	$(CC) -shared -o lib$(TARGET).so $(TARGET).o common.o $(LDFLAGS)
+	$(CC) -c -fpic $(TARGET).c ../common/common.c ../common/input.c ../common/gfx.c ../common/power.c $(CFLAGS)
+	$(CC) -shared -o lib$(TARGET).so $(TARGET).o common.o input.o gfx.o power.o $(LDFLAGS)
 	cp $(TARGET).h $(PREFIX)/include
 	cp lib$(TARGET).so $(PREFIX)/lib
 
 clean:
-	rm -f $(TARGET).o common.o
+	rm -f $(TARGET).o common.o input.o gfx.o power.o
 	rm -f lib$(TARGET).so
 	rm -f $(PREFIX)/include/$(TARGET).h
 	rm -f $(PREFIX)/lib/lib$(TARGET).so
