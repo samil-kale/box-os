@@ -21,6 +21,7 @@ static SDL_Surface* slot_dot_resume;
 static SDL_Surface* arrow;
 static SDL_Surface* arrow_highlighted;
 static SDL_Surface* pill_menu;
+static SDL_Surface* pill_dark_gray;
 static SDL_Surface* no_preview;
 static SDL_Surface* empty_slot;
 
@@ -64,6 +65,7 @@ __attribute__((constructor)) static void init(void) {
 	arrow = GFX_loadImage("arrow.png");
 	arrow_highlighted = GFX_loadImage("arrow-highlighted.png");
 	pill_menu = GFX_loadImage("pill-menu.png");
+	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
 	no_preview = GFX_getText("No Preview", 0, 0);
 	empty_slot = GFX_getText("Empty Slot", 0, 0);
 }
@@ -76,6 +78,7 @@ __attribute__((destructor)) static void quit(void) {
 	SDL_FreeSurface(arrow);
 	SDL_FreeSurface(arrow_highlighted);
 	SDL_FreeSurface(pill_menu);
+	SDL_FreeSurface(pill_dark_gray);
 	SDL_FreeSurface(no_preview);
 	SDL_FreeSurface(empty_slot);
 }
@@ -426,13 +429,10 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	SDL_BlitSurface(copy, NULL, cache, NULL);
 	SDL_BlitSurface(overlay, NULL, cache, NULL);
 
-	SDL_FillRect(cache, &(SDL_Rect){0,0,Screen.width,Screen.menu.bar_height}, 0);
-
-	GFX_blitText(cache, rom_name, 1, Screen.menu.title.x, Screen.menu.title.y, Screen.menu.title.width, 0);
-	
 	GFX_blitWindow(cache, Screen.menu.window.x, Screen.menu.window.y, Screen.menu.window.width, Screen.menu.window.height, 1);
 	
-	SDL_FillRect(cache, &(SDL_Rect){0,Screen.height-Screen.menu.bar_height,Screen.width,Screen.menu.bar_height}, 0);
+	// its pill ends at the group at the top right, which changes width
+	SDL_Surface* title = GFX_getText(rom_name, 2, 0);
 	
 	Input_reset();
 	
@@ -704,12 +704,20 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		if (dirty) {
 			dirty = 0;
 			SDL_BlitSurface(cache, NULL, screen, NULL);
-			GFX_blitBattery(screen, Screen.menu.battery.x, Screen.menu.battery.y);
-			GFX_blitWifi(screen, Screen.menu.wifi.x, Screen.menu.wifi.y);
 			
+			int group_width;
 			if (show_setting) {
-				GFX_blitSettings(screen, Screen.menu.settings.x, Screen.menu.settings.y, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
+				group_width = GFX_blitSettingsGroup(screen, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
 			}
+			else {
+				group_width = GFX_blitHardwareGroup(screen);
+			}
+
+			// title
+			int max_width = Screen.width - (2 * Screen.group.padding) - group_width - (2 * Screen.menu.title.ox);
+			int title_width = title->w<max_width ? title->w : max_width;
+			GFX_blitPillShape(screen, pill_dark_gray, dark_gray_rgb, Screen.group.padding, Screen.group.padding, title_width + (2 * Screen.menu.title.ox));
+			SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, screen, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+Screen.menu.title.oy});
 			
 			// list
 			SDL_Surface* text;
@@ -770,13 +778,12 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			}
 
 			if (state_delete == 2) {
-				GFX_blitButton(screen, "Y", "DELETE !", Screen.buttons.left ,Screen.menu.buttons.top, Screen.button.text.ox_Y);
+				GFX_blitButtonGroup(screen, (char*[]){ "Y","DELETE !", NULL }, 0);
 			} else if (state_delete == 1) {
-				GFX_blitButton(screen, "Y", "DELETE", Screen.buttons.left ,Screen.menu.buttons.top, Screen.button.text.ox_Y);
+				GFX_blitButtonGroup(screen, (char*[]){ "Y","DELETE", NULL }, 0);
 			}
 			// TODO: change ACT to OKAY?
-			int button_width = GFX_blitButton(screen, "A", "ACT", -Screen.buttons.right, Screen.menu.buttons.top, Screen.button.text.ox_A);
-			GFX_blitButton(screen, "B", "BACK", -(Screen.buttons.right+button_width+Screen.buttons.gutter),Screen.menu.buttons.top, Screen.button.text.ox_B);
+			GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","ACT", NULL }, 1);
 			// TODO: /can this be cached?
 
 			SDL_Flip(screen);
@@ -796,6 +803,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	}
 
 	SDL_FreeSurface(cache);
+	SDL_FreeSurface(title);
 	// NOTE: copy->pixels was manually malloc'd so it must be manually freed too
 	SDL_FreeSurface(copy);
 	free(copy_pixels); 

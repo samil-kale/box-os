@@ -40,40 +40,6 @@ UnionScreen Screen = {
 		.large_oy 		= 10,
 	},
 
-	.button = {
-		.size = 22*2,
-		.text = {
-			.oy		= -2,
-			.ox_A	= 1,
-			.ox_B	= 2,
-			.ox_Y	= 0,
-		},
-	},
-
-	.hint = {
-		.ox			= 6,
-		.text_oy	= 2,
-	},
-
-	.settings = {
-		.width	= 292,
-		.height	= 52,
-		.icon = {
-			.ox = 12,
-			.oy = 8,
-		},
-		.bar = {
-			.ox = 60,
-			.oy = 22,
-		},
-	},
-
-	.buttons = {
-		.left	= 16,
-		.right	= 20,
-		.gutter	= 16,
-	},
-
 	.group = {
 		.padding		= 20,
 		.size			= 60,
@@ -102,21 +68,9 @@ UnionScreen Screen = {
 	},
 
 	.menu = {
-		.settings = {
-			.x = 174,
-			.y = 74,
-		},
-		.battery = {
-			.x = 606,
-			.y = 10,
-		},
-
-		.buttons = {
-			.top = 434,
-		},
 		.slots = {
 			.x	= 400,
-			.y	= 394,
+			.y	= 357,
 			.ox	= 16,
 		},
 		.disc = {
@@ -125,26 +79,25 @@ UnionScreen Screen = {
 		},
 		.preview = {
 			.x		= 296,
-			.y		= 142,
+			.y		= 105,
 			.width	= 332,
 			.height	= 270,
 			.inset	= 6,
 		},
 
 		.title = {
-			.x 		= 48,
-			.y 		= 6,
-			.width	= 544,
+			.ox = 24,
+			.oy = 8,
 		},
 		.window = {
 			.x		= 12,
-			.y		= 142,
+			.y		= 105,
 			.width	= 280,
 			.height	= 270,
 		},
 		.list = {
 			.x				=  40,
-			.y				=  152,
+			.y				=  115,
 			.oy				=  0,
 			.line_height	=  50,
 			.row_height		=  54,
@@ -154,12 +107,6 @@ UnionScreen Screen = {
 			.ox = 28, // from right
 			.oy = 14,
 		},
-		.wifi = {
-			.x = 556,
-			.y = 10,
-		},
-
-		.bar_height = 60,
 	},
 
 	.body = {
@@ -394,15 +341,9 @@ static TTF_Font* font_s;
 static TTF_Font* font_m;
 static TTF_Font* font_l;
 static SDL_Surface* screen; // video surface
-static SDL_Surface* button;
 static SDL_Surface* slot_overlay;
 static SDL_Surface* bg_white;
 static SDL_Surface* bg_black;
-static SDL_Surface* settings_bar_full;
-static SDL_Surface* settings_bar_empty;
-static SDL_Surface* settings_brightness;
-static SDL_Surface* settings_volume;
-static SDL_Surface* settings_mute;
 
 static SDL_Color white = {WHITE_TRIAD};
 static SDL_Color black = {BLACK_TRIAD};
@@ -411,15 +352,7 @@ static SDL_Color dark_gray = {DARK_GRAY_TRIAD};
 static SDL_Color dark_text = {DARK_TEXT_TRIAD};
 static SDL_Color disabled = {DISABLED_TRIAD};
 
-static SDL_Surface* battery_charging;
-static SDL_Surface* battery_fill;
-static SDL_Surface* battery_line;
-static SDL_Surface* battery_fill_bad;
-static SDL_Surface* battery_line_bad;
-static SDL_Surface* wifi_on;
-static SDL_Surface* wifi_off;
-
-// the pills of the launcher
+// the pills at the screen edges
 static SDL_Surface* pill_white;
 static SDL_Surface* pill_dark_gray;
 static SDL_Surface* pill_button;
@@ -447,24 +380,8 @@ void GFX_init(void) {
 	
 	if (!font_t || !font_s || !font_m || !font_l) printf("TTF_OpenFont: %s\n", TTF_GetError());
 
-	button = GFX_loadImage("btn.png");
 	bg_white = GFX_loadImage("bg-white.png");
 	bg_black = GFX_loadImage("bg-black.png");
-
-	settings_bar_full = GFX_loadImage("settings-bar-full.png");
-	settings_bar_empty = GFX_loadImage("settings-bar-empty.png");
-	settings_brightness = GFX_loadImage("settings-brightness.png");
-	settings_volume = GFX_loadImage("settings-volume.png");
-	settings_mute = GFX_loadImage("settings-mute.png");
-
-	battery_charging = GFX_loadImage("battery-charging.png");
-	battery_fill = GFX_loadImage("battery-fill.png");
-	battery_line = GFX_loadImage("battery-line.png");
-	battery_fill_bad = GFX_loadImage("bad-battery-fill.png");
-	battery_line_bad = GFX_loadImage("bad-battery-line.png");
-
-	wifi_on = GFX_loadImage("wifi-on.png");
-	wifi_off = GFX_loadImage("wifi-off.png");
 
 	pill_white = GFX_loadImage("pill-white.png");
 	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
@@ -500,20 +417,8 @@ SDL_Surface* GFX_loadImage(char* path) {
 void GFX_quit(void) {
 	puts("GFX_quit"); fflush(stdout);
 	
-	SDL_FreeSurface(button);
 	SDL_FreeSurface(bg_white);
 	SDL_FreeSurface(bg_black);
-	SDL_FreeSurface(settings_bar_full);
-	SDL_FreeSurface(settings_bar_empty);
-	SDL_FreeSurface(settings_brightness);
-	SDL_FreeSurface(settings_volume);
-	SDL_FreeSurface(settings_mute);
-	
-	SDL_FreeSurface(battery_charging);
-	SDL_FreeSurface(battery_fill);
-	SDL_FreeSurface(battery_line);
-	SDL_FreeSurface(battery_fill_bad);
-	SDL_FreeSurface(battery_line_bad);
 	
 	SDL_FreeSurface(pill_white);
 	SDL_FreeSurface(pill_dark_gray);
@@ -551,21 +456,6 @@ int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y) {
 	SDL_BlitSurface(hint_text, NULL, surface, &(SDL_Rect){x,y});
 	SDL_FreeSurface(hint_text);
 	return hint_text->w;
-}
-int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, int bx) {
-	SDL_Surface* button_text = TTF_RenderUTF8_Blended(font_l, btxt, gray);
-	SDL_Surface* hint_text = TTF_RenderUTF8_Blended(font_m, htxt, white);
-
-	int total_width = Screen.button.size + Screen.hint.ox + hint_text->w;
-	if (x<0) x += Screen.width - total_width;
-
-	int button_text_ox = (Screen.button.size - button_text->w) / 2 + bx;
-	SDL_BlitSurface(button, NULL, surface, &(SDL_Rect){x,y});
-	SDL_BlitSurface(button_text, NULL, surface, &(SDL_Rect){x+button_text_ox,y+Screen.button.text.oy});
-	SDL_BlitSurface(hint_text, NULL, surface, &(SDL_Rect){x+Screen.button.size+Screen.hint.ox,y+Screen.hint.text_oy});
-	SDL_FreeSurface(button_text);
-	SDL_FreeSurface(hint_text);
-	return total_width;
 }
 
 void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width) {
@@ -854,43 +744,6 @@ int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int wi
 SDL_Surface* GFX_getText(char* text, int size, int color) {
 	TTF_Font* font = size==0?font_s:(size==1?font_m:font_l);
 	return TTF_RenderUTF8_Blended(font, text, color?dark_text:white);
-}
-
-void GFX_blitBattery(SDL_Surface* surface, int x, int y) {
-	if (isCharging()) SDL_BlitSurface(battery_charging, NULL, surface, &(SDL_Rect){x,y});
-	else {
-		int charge = getInt("/tmp/battery");
-		SDL_Surface* fill = charge<=17 ? battery_fill_bad : battery_fill;
-		SDL_Surface* line = charge<=10 ? battery_line_bad : battery_line;
-		SDL_BlitSurface(line, NULL, surface, &(SDL_Rect){x,y});
-		
-		x += 4;
-		y += 6;
-		
-		int h = fill->h * (float)charge / 100;
-		int oy = fill->h - h;
-		SDL_BlitSurface(fill, &(SDL_Rect){0,oy,fill->w,h}, surface, &(SDL_Rect){x,y+oy});
-	}
-}
-void GFX_blitSettings(SDL_Surface* surface, int x, int y, int icon, int value, int min_value, int max_value) {
-	if (x==Screen.menu.settings.x) GFX_blitWindow(surface, x,y,Screen.settings.width,Screen.settings.height, 0);
-	SDL_BlitSurface(icon==0?settings_brightness:(icon==1?settings_volume:settings_mute), NULL, surface, &(SDL_Rect){x+Screen.settings.icon.ox,y+Screen.settings.icon.oy});
-	SDL_BlitSurface(settings_bar_empty, NULL, surface, &(SDL_Rect){x+Screen.settings.bar.ox,y+Screen.settings.bar.oy});
-	int w = settings_bar_full->w * ((float)(value-min_value) / (max_value-min_value));
-	int h = settings_bar_full->h;
-	SDL_BlitSurface(settings_bar_full, &(SDL_Rect){0,0,w,h}, surface, &(SDL_Rect){x+Screen.settings.bar.ox,y+Screen.settings.bar.oy,w,h});
-}
-void GFX_blitWifi(SDL_Surface* surface, int x, int y) {
-	switch (getWifiState()) {
-		case 1:
-			SDL_BlitSurface(wifi_off, NULL, surface, &(SDL_Rect){x,y});
-			break;
-		case 2:
-			SDL_BlitSurface(wifi_on, NULL, surface, &(SDL_Rect){x,y});
-			break;
-		default:
-			break;
-	}
 }
 
 ///////////////////////////////////////

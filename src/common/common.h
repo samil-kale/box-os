@@ -115,41 +115,7 @@ typedef struct UnionScreen {
 		int large_oy;
 	} font;
 	
-	struct {
-		int size;
-		struct {
-			int oy;
-			int ox_A;
-			int ox_B;
-			int ox_Y;
-		} text;
-	} button;
-	
-	struct {
-		int ox;
-		int text_oy;
-	} hint;
-	
-	struct {
-		int width;
-		int height;
-		struct {
-			int ox;
-			int oy;
-		} icon;
-		struct {
-			int ox;
-			int oy;
-		} bar;
-	} settings;
-	
-	struct {
-		int left;
-		int right;
-		int gutter;
-	} buttons;
-	
-	struct { // pills of the launcher
+	struct { // pills at the screen edges
 		int padding; // distance to the screen edges
 		int size; // height of a pill
 		int inset; // left and right inside a pill with more than one icon
@@ -178,20 +144,6 @@ typedef struct UnionScreen {
 	
 	struct { // menu
 		struct {
-			int x;
-			int y;
-		} settings;
-
-		struct {
-			int x;
-			int y;
-		} battery;
-		
-		struct {
-			int top; // TODO: why is this top and not y?
-		} buttons;
-		
-		struct {
 			int ox;
 			int oy;
 		} disc;
@@ -211,9 +163,8 @@ typedef struct UnionScreen {
 		} slots;
 		
 		struct {
-			int x;
-			int y;
-			int width;
+			int ox; // text inset in the pill
+			int oy;
 		} title;
 		
 		struct {
@@ -236,13 +187,6 @@ typedef struct UnionScreen {
 			int ox; // NOTE: from right edge
 			int oy;
 		} arrow;
-
-		struct {
-			int x;
-			int y;
-		} wifi;
-
-		int bar_height;
 	} menu;
 		
 	struct {
@@ -288,7 +232,6 @@ void GFX_quit(void);
 void GFX_clear(void);
 SDL_Surface* GFX_loadImage(char* path); // only meant for system images, not arbitrary images like save state previews!
 int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y);
-int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, int bx);
 void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width); // circle: the round ends, color_rgb: its color
 int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right); // pairs: button,hint,...,NULL, returns the width
 int GFX_blitHardwareGroup(SDL_Surface* surface); // wifi and battery, returns the width
@@ -300,9 +243,6 @@ void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width,
 int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray, no multiline
 
 SDL_Surface* GFX_getText(char* text, int size, int color); // color=0:white,1:dark text
-void GFX_blitBattery(SDL_Surface* surface, int x, int y);
-void GFX_blitSettings(SDL_Surface* surface, int x, int y, int icon, int value, int min_value, int max_value); // icon=0:brightness,1:volume,2:mute
-void GFX_blitWifi(SDL_Surface* surface, int x, int y);
 
 void waitForWake(void);
 void fauxSleep(void);
