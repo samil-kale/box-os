@@ -28,13 +28,13 @@ fi
 
 # figure out what we're doing here
 if [ -d "$SYSTEM_PATH" ]; then
-	./say "Updating tiny-ui"
+	./say "Updating"
 	NOUN=Update
 	JUST_UPDATED=1
 	rm -rf "$OLD_SYSTEM_PATH"
 	mv "$SYSTEM_PATH" "$OLD_SYSTEM_PATH"
 else
-	./say "Installing tiny-ui"
+	./say "Installing"
 	NOUN=Installation
 	JUST_INSTALLED=1
 fi
