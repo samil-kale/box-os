@@ -94,15 +94,15 @@ UnionScreen Screen = {
 			.height	= 270,
 		},
 		.list = {
-			.x				=  37,
+			.x				=  48,
 			.y				=  115,
 			.oy				=  8,
 			.line_height	=  50,
 			.row_height		=  40,
-			.pill_ox		=  4,
+			.pill_ox		=  15, // as far from the window as the first pill from its top
 		},
 		.arrow = {
-			.ox = 21, // from right
+			.ox = 32, // from right
 			.oy = 16,
 		},
 	},
