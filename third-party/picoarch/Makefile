@@ -192,17 +192,11 @@ print-%:
 
 all: $(BIN) cores
 
-libpicofe/.patched:
-	cd libpicofe && $(PATCH) -p1 < ../patches/libpicofe/0001-key-combos.patch && touch .patched
-
-clean-libpicofe:
-	test ! -f libpicofe/.patched || (cd libpicofe && $(PATCH) -p1 -R < ../patches/libpicofe/0001-key-combos.patch && rm .patched)
-
 plat_miyoomini.o: plat_sdl.c
 plat_trimui.o: plat_sdl.c
 plat_linux.o: plat_sdl.c
 
-$(BIN): libpicofe/.patched $(OBJS)
+$(BIN): $(OBJS)
 	mkdir -p output
 	$(CC) $(OBJS) $(LDFLAGS) -o output/$(BIN)
 
@@ -243,7 +237,7 @@ clean-picoarch:
 	rm -f $(OBJS)
 	test ! -d output || (cd output && rm -f $(BIN) $(SOFILES))
 
-clean: clean-libpicofe clean-picoarch
+clean: clean-picoarch
 	rm -f $(SOFILES)
 
 clean-all: $(foreach core,$(CORES),clean-$(core)) clean
