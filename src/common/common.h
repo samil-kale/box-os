@@ -173,11 +173,6 @@ typedef struct UnionScreen {
 			int x;
 			int y;
 		} battery;
-		
-		struct {
-			int top_y;
-			int bottom_y;
-		} rule;
 
 		struct {
 			int x;
@@ -210,11 +205,6 @@ typedef struct UnionScreen {
 			int x;
 			int y;
 		} battery;
-		
-		struct {
-			int top_y;
-			int bottom_y;
-		} rule;
 		
 		struct {
 			int top; // TODO: why is this top and not y?
@@ -315,7 +305,6 @@ void GFX_ready(void);
 void GFX_quit(void);
 void GFX_clear(void);
 SDL_Surface* GFX_loadImage(char* path); // only meant for system images, not arbitrary images like save state previews!
-void GFX_blitRule(SDL_Surface* surface, int y);
 int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y);
 int GFX_blitPill(SDL_Surface* surface, char* btxt, char* htxt, int x, int y);
 int GFX_blitButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y, int bx);

@@ -1856,7 +1856,6 @@ int main (int argc, char *argv[]) {
 				wifi_start = now;
 				wifi_state = lastWifiState;
 			}
-			GFX_blitRule(screen, Screen.main.rule.top_y);
 
 			if (show_version) {
 				char release[256];
@@ -1930,7 +1929,6 @@ int main (int argc, char *argv[]) {
 				}
 			}
 
-			GFX_blitRule(screen, Screen.main.rule.bottom_y);
 			if (can_resume && !show_version) {
 				if (strlen(HINT_RESUME)>1) GFX_blitPill(screen, HINT_RESUME, "RESUME", Screen.buttons.left, Screen.buttons.top);
 				else GFX_blitButton(screen, HINT_RESUME, "RESUME", Screen.buttons.left, Screen.buttons.top, Screen.button.text.ox_X);

@@ -424,14 +424,12 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	SDL_BlitSurface(overlay, NULL, cache, NULL);
 
 	SDL_FillRect(cache, &(SDL_Rect){0,0,Screen.width,Screen.menu.bar_height}, 0);
-	GFX_blitRule(cache, Screen.menu.rule.top_y);
 
 	GFX_blitText(cache, rom_name, 1, Screen.menu.title.x, Screen.menu.title.y, Screen.menu.title.width, 1, 0);
 	
 	GFX_blitWindow(cache, Screen.menu.window.x, Screen.menu.window.y, Screen.menu.window.width, Screen.menu.window.height, 1);
 	
 	SDL_FillRect(cache, &(SDL_Rect){0,Screen.height-Screen.menu.bar_height,Screen.width,Screen.menu.bar_height}, 0);
-	GFX_blitRule(cache, Screen.menu.rule.bottom_y);
 	
 	Input_reset();
 	

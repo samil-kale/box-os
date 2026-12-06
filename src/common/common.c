@@ -94,10 +94,6 @@ UnionScreen Screen = {
 			.x = 600,
 			.y = 18,
 		},
-		.rule = {
-			.top_y		= 70,
-			.bottom_y	= 406,
-		},
 
 		.logo = {
 			.x = 20,
@@ -126,10 +122,6 @@ UnionScreen Screen = {
 		.battery = {
 			.x = 606,
 			.y = 10,
-		},
-		.rule = {
-			.top_y		= 54,
-			.bottom_y	= 422,
 		},
 
 		.buttons = {
@@ -413,7 +405,6 @@ static TTF_Font* font_s;
 static TTF_Font* font_m;
 static TTF_Font* font_l;
 static SDL_Surface* screen; // video surface
-static SDL_Surface* rule;
 static SDL_Surface* button;
 static SDL_Surface* slot_overlay;
 static SDL_Surface* bg_white;
@@ -451,7 +442,6 @@ void GFX_init(void) {
 	
 	if (!font_s || !font_m || !font_l) printf("TTF_OpenFont: %s\n", TTF_GetError());
 
-	rule = GFX_loadImage("rule.png");
 	button = GFX_loadImage("btn.png");
 	bg_white = GFX_loadImage("bg-white.png");
 	bg_black = GFX_loadImage("bg-black.png");
@@ -488,7 +478,6 @@ SDL_Surface* GFX_loadImage(char* path) {
 void GFX_quit(void) {
 	puts("GFX_quit"); fflush(stdout);
 	
-	SDL_FreeSurface(rule);
 	SDL_FreeSurface(button);
 	SDL_FreeSurface(bg_white);
 	SDL_FreeSurface(bg_black);
@@ -516,9 +505,6 @@ void GFX_quit(void) {
 void GFX_clear(void) {
 	SDL_FillRect(screen, NULL, 0);
 	SDL_Flip(screen);
-}
-void GFX_blitRule(SDL_Surface* surface, int y) {
-	SDL_BlitSurface(rule, NULL, surface, &(SDL_Rect){0,y});
 }
 int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y) {
 	SDL_Surface* hint_text = TTF_RenderUTF8_Blended(font_m, htxt, white);
