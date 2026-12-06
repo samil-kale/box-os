@@ -341,7 +341,6 @@ static TTF_Font* font_s;
 static TTF_Font* font_m;
 static TTF_Font* font_l;
 static SDL_Surface* screen; // video surface
-static SDL_Surface* slot_overlay;
 static SDL_Surface* bg_white;
 static SDL_Surface* bg_black;
 
@@ -727,8 +726,7 @@ int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int wi
 	SDL_Surface* text;
 	
 	TTF_Font* font = size==0?font_s:(size==1?font_m:font_l);
-	int oy = size=0?Screen.font.small_oy:(size==1?Screen.font.medium_oy:Screen.font.large_oy);
-	text = TTF_RenderUTF8_Blended(font, str, color==-1?disabled:(color?dark_gray:white));
+	text =TTF_RenderUTF8_Blended(font, str, color==-1?disabled:(color?dark_gray:white));
 	int w = text->w;
 	
 	if (width>0) x += (width - w) / 2;

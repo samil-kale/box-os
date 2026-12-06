@@ -40,8 +40,8 @@ static int slot = 0;
 static int is_simple = 0;
 
 __attribute__((constructor)) static void init(void) {
-	void* librt = dlopen("librt.so.1", RTLD_LAZY | RTLD_GLOBAL); // shm
-	void* libmsettings = dlopen("libmsettings.so", RTLD_LAZY | RTLD_GLOBAL);
+	dlopen("librt.so.1", RTLD_LAZY | RTLD_GLOBAL); // shm
+	dlopen("libmsettings.so", RTLD_LAZY | RTLD_GLOBAL);
 	InitSettings();
 	
 	is_simple = exists(kEnableSimpleModePath);
@@ -437,7 +437,6 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	Input_reset();
 	
 	int dark_gray_rgb = SDL_MapRGB(screen->format, DARK_GRAY_TRIAD);
-	SDL_Color white = (SDL_Color){WHITE_TRIAD};
 	
 	int status = kStatusContinue;
 	int selected = 0; // resets every launch
@@ -720,7 +719,6 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, screen, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+Screen.menu.title.oy});
 			
 			// list
-			SDL_Surface* text;
 			for (int i=0; i<kItemCount; i++) {
 				char* item = items[i];
 				int disabled = !state_support && (i==kItemSave || i==kItemLoad);

@@ -51,59 +51,16 @@ static void* Array_pop(Array* self) {
 	if (self->count==0) return NULL;
 	return self->items[--self->count];
 }
-static void Array_reverse(Array* self) {
-	int end = self->count-1;
-	int mid = self->count/2;
-	for (int i=0; i<mid; i++) {
-		void* item = self->items[i];
-		self->items[i] = self->items[end-i];
-		self->items[end-i] = item;
-	}
-}
 static void Array_free(Array* self) {
 	free(self->items); 
 	free(self);
 }
 
-static int StringArray_indexOf(Array* self, char* str) {
-	for (int i=0; i<self->count; i++) {
-		if (exactMatch(self->items[i], str)) return i;
-	}
-	return -1;
-}
 static void StringArray_free(Array* self) {
 	for (int i=0; i<self->count; i++) {
 		free(self->items[i]);
 	}
 	Array_free(self);
-}
-
-///////////////////////////////////////
-
-typedef struct Hash {
-	Array* keys;
-	Array* values;
-} Hash; // not really a hash
-
-static Hash* Hash_new(void) {
-	Hash* self = malloc(sizeof(Hash));
-	self->keys = Array_new();
-	self->values = Array_new();
-	return self;
-}
-static void Hash_free(Hash* self) {
-	StringArray_free(self->keys);
-	StringArray_free(self->values);
-	free(self);
-}
-static void Hash_set(Hash* self, char* key, char* value) {
-	Array_push(self->keys, strdup(key));
-	Array_push(self->values, strdup(value));
-}
-static char* Hash_get(Hash* self, char* key) {
-	int i = StringArray_indexOf(self->keys, key);
-	if (i==-1) return NULL;
-	return self->values->items[i];
 }
 
 ///////////////////////////////////////
@@ -119,9 +76,6 @@ typedef struct Entry {
 	char* unique;
 	int type;
 	int alpha; // index in parent Directory's alphas Array, which points to the index of an Entry in its entries Array :sweat_smile:
-	
-	int has_alt;
-	int use_alt;
 } Entry;
 
 static int isMameDir(char* path) {
@@ -155,8 +109,6 @@ static Entry* Entry_new(char* path, int type) {
 	self->unique = NULL;
 	self->type = type;
 	self->alpha = 0;
-	self->has_alt = type!=kEntryRom?0:-1;
-	self->use_alt = type!=kEntryRom?0:-1;
 	if (readyFavoritePath2(path, type) != -1) {
 		strcat(self->name, " \xE2\x98\x85");
 	}
@@ -169,13 +121,6 @@ static void Entry_free(Entry* self) {
 	free(self);
 }
 
-static int EntryArray_indexOf(Array* self, char* path) {
-	for (int i=0; i<self->count; i++) {
-		Entry* entry = self->items[i];
-		if (exactMatch(entry->path, path)) return i;
-	}
-	return -1;
-}
 static int EntryArray_sortEntry(const void* a, const void* b) {
 	Entry* item1 = *(Entry**)a;
 	Entry* item2 = *(Entry**)b;
@@ -233,7 +178,6 @@ static int getIndexChar(char* str) {
 }
 
 static void getUniqueName(Entry* entry, char* out_name) {
-	char* filename = strrchr(entry->path, '/')+1;
 	char emu_tag[256];
 	getEmuName(entry->path, emu_tag);
 	
@@ -548,11 +492,6 @@ static void getEmuPath(char* emu_name, char* pak_path) {
 	if (exists(pak_path)) return;
 	sprintf(pak_path, "%s/Emus/%s.pak/launch.sh", Paths.paksDir, emu_name);
 }
-static int hasAlt(char* emu_name) {
-	char pak_path[256];
-	sprintf(pak_path, "%s/Emus/%s.pak/has-alt", Paths.paksDir, emu_name);
-	return exists(pak_path);
-}
 static int hasCue(char* dir_path, char* cue_path) { // NOTE: dir_path not rom_path
 	char* tmp = strrchr(dir_path, '/') + 1; // folder name
 	sprintf(cue_path, "%s/%s.cue", dir_path, tmp);
@@ -586,59 +525,6 @@ static int hasM3u(char* rom_path, char* m3u_path) { // NOTE: rom_path not dir_pa
 	strcpy(tmp, ".m3u");
 	
 	return exists(m3u_path);
-}
-
-static int Entry_hasAlt(Entry* self) {
-	// has_alt can be set by getEntries()
-	// but won't be set by getRecents()
-	// otherwise delayed until selected
-	if (self->has_alt==-1) {
-		// check
-		char emu_name[256];
-		getEmuName(self->path, emu_name);
-		self->has_alt = hasAlt(emu_name);
-	}
-	return self->has_alt;
-}
-static int Entry_useAlt(Entry* self) {
-	// has to be checked on an individual basis
-	// but delayed until selected
-	
-	if (self->use_alt==-1) {
-		// check
-		char emu_name[256];
-		getEmuName(self->path, emu_name);
-		
-		char rom_name[256];
-		char* tmp = strrchr(self->path, '/');
-		if (tmp) strcpy(rom_name, tmp+1);
-		
-		char use_alt[256];
-		sprintf(use_alt, "%s/.mmenu/%s/%s.use-alt", Paths.userdataDir, emu_name, rom_name);
-		
-		self->use_alt = exists(use_alt);
-	}
-	return self->use_alt;
-}
-static int Entry_toggleAlt(Entry* self) {
-	if (!Entry_hasAlt(self)) return 0;
-
-	self->use_alt = !Entry_useAlt(self);
-	
-	char emu_name[256];
-	getEmuName(self->path, emu_name);
-	
-	char rom_name[256];
-	char* tmp = strrchr(self->path, '/');
-	if (tmp) strcpy(rom_name, tmp+1);
-	
-	char use_alt_path[256];
-	sprintf(use_alt_path, "%s/.mmenu/%s/%s.use-alt", Paths.userdataDir, emu_name, rom_name);
-	
-	if (self->use_alt==1) touch(use_alt_path);
-	else unlink(use_alt_path);
-		
-	return 1;
 }
 
 static int hasRecents(void) {
@@ -1687,7 +1573,6 @@ int main (int argc, char *argv[]) {
 
 			if (total>0 && Input_justReleased(kButtonAltEmu) && ((can_fav && favorites->count<kMaxFavorites) || can_unfav)) {
 				Entry* self = top->entries->items[top->selected];
-				int preselected = top->selected;
 				if (editFavorite(self->path))
 					strcat(self->name, " \xE2\x98\x85");
 				else

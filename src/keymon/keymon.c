@@ -252,7 +252,7 @@ int main (int argc, char *argv[]) {
 			break;
 		case BUTTON_START:
 			if ( val != REPEAT ) {
-				button_flag = button_flag & (~START) | (val<<START_BIT);
+				button_flag = (button_flag & (~START)) | (val<<START_BIT);
 			} 
 			break;
 		case BUTTON_VOLUP:
