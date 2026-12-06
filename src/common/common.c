@@ -131,6 +131,26 @@ int hide(char* file_name) {
 	return (file_name[0]=='.' || file_name[0]=='_' || suffixMatch(".sbi", file_name));
 }
 
+void trimTrailingParens(char* name) {
+	char* tmp;
+	
+	// remove trailing parens (round and square)
+	char safe_name[256];
+	strcpy(safe_name,name);
+	while ((tmp=strrchr(name, '('))!=NULL || (tmp=strrchr(name, '['))!=NULL) {
+		if (tmp==name) break;
+		tmp[0] = '\0';
+		tmp = name;
+	}
+	
+	// make sure we haven't nuked the entire name
+	if (name[0]=='\0') strcpy(name, safe_name);
+	
+	// remove trailing whitespace
+	tmp = name + strlen(name) - 1;
+	while(tmp>name && isspace((unsigned char)*tmp)) tmp--;
+	tmp[1] = '\0';
+}
 void getDisplayName(const char* in_name, char* out_name) {
 	char* tmp;
 	strcpy(out_name, in_name);
@@ -143,22 +163,7 @@ void getDisplayName(const char* in_name, char* out_name) {
 	tmp = strrchr(out_name, '.');
 	if (tmp && strlen(tmp)<=4) tmp[0] = '\0'; // 3 letter extension plus dot
 	
-	// remove trailing parens (round and square)
-	char safe_name[256];
-	strcpy(safe_name,out_name);
-	while ((tmp=strrchr(out_name, '('))!=NULL || (tmp=strrchr(out_name, '['))!=NULL) {
-		if (tmp==out_name) break;
-		tmp[0] = '\0';
-		tmp = out_name;
-	}
-	
-	// make sure we haven't nuked the entire name
-	if (out_name[0]=='\0') strcpy(out_name, safe_name);
-	
-	// remove trailing whitespace
-	tmp = out_name + strlen(out_name) - 1;
-	while(tmp>out_name && isspace((unsigned char)*tmp)) tmp--;
-	tmp[1] = '\0';
+	trimTrailingParens(out_name);
 }
 void getEmuName(const char* in_name, char* out_name) {
 	char* tmp;

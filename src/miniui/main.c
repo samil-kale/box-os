@@ -98,6 +98,7 @@ static char* getMameName(char* display_name) {
 		else _mamedb_en = 0;
 	}
 	if (_mamedb_en) _mamedb_en(display_name);
+	trimTrailingParens(display_name); // the db names end in regions and versions too
 	return display_name;
 }
 static char* (*_fbadb_en)(char* name) = (void*)-1;
@@ -108,6 +109,7 @@ static char* getFbaName(char* display_name) {
 		else _fbadb_en = 0;
 	}
 	if (_fbadb_en) _fbadb_en(display_name);
+	trimTrailingParens(display_name); // the db names end in regions and versions too
 	return display_name;
 }
 

@@ -214,6 +214,7 @@ int suffixMatch(char* suf, char* str);
 int exactMatch(char* str1, char* str2);
 int hide(char* file_name);
 
+void trimTrailingParens(char* name);
 void getDisplayName(const char* in_name, char* out_name);
 void getEmuName(const char* in_name, char* out_name);
 
