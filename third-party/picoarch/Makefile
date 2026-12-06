@@ -28,8 +28,8 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 	GIT_SINGLE_BRANCH=--single-branch
 endif
 
-CORES =gambatte gpsp fceumm pcsx_rearmed picodrive pokemini mgba mgba_sgb smsplus-gx beetle-pce-fast nxengine mednafen_supafaust
-CORES+= fake-08 prboom beetle-ngp beetle-supergrafx mame2000 xrick $(EXTRA_CORES)
+CORES =gambatte gpsp fceumm pcsx_rearmed picodrive pokemini mgba mgba_sgb smsplus-gx beetle-pce-fast mednafen_supafaust
+CORES+= fake-08 prboom beetle-ngp beetle-supergrafx mame2000 $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
 
@@ -38,9 +38,6 @@ fake-08_BUILD_PATH = cores/fake-08/platform/libretro
 fake-08_CORE = fake08_libretro_miyoomini.so
 # the next commit breaks savestates
 fake-08_REVISION = 6279216964e351409201e987653e3d708fd4ad78
-
-nxengine_REPO = https://github.com/libretro/nxengine-libretro
-nxengine_REVISION = 1f371e51c7a19049e00f4364cbe9c68ca08b303a # known good revision
 
 mednafen_supafaust_REPO = https://github.com/libretro/supafaust
 mednafen_supafaust_REVISION = 75c658cce454e58ae04ea252f53a31c60d61548e # known good revision
@@ -100,9 +97,6 @@ mgba_sgb_REPO = https://github.com/libretro/mgba
 mgba_sgb_FLAGS = TARGET_NAME=mgba_sgb
 # 0.9.3 / pre 0.10.0
 mgba_sgb_REVISION = 5d48e0744059ebf38a4e937b256ffd5df4e0d103
-
-xrick_REPO = https://github.com/libretro/xrick-libretro
-xrick_REVISION = c433c1080409fefcfb69d66dc6416967ff5f6735 # known good version
 
 ifeq ($(platform), miyoomini)
 	OBJS += source/plat_miyoomini.o
