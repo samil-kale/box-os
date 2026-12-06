@@ -98,6 +98,7 @@ typedef struct UnionPaths {
 #define kAutoResumePath "/mnt/SDCARD/.userdata/.miniui/auto_resume.txt"
 #define kAutoResumeSlot "9"
 #define kEnableSimpleModePath "/mnt/SDCARD/.userdata/enable-simple-mode"
+#define kCoverDir "Imgs" // cover art next to the roms, hidden in the lists
 
 // NOTE: this was a huge, dumb refactor
 typedef struct UnionScreen {
@@ -141,6 +142,16 @@ typedef struct UnionScreen {
 			int alt_ox;
 			int alt_oy;
 		} list;
+		
+		struct {
+			int x; // the largest cover, smaller ones keep its top right corner
+			int y;
+			int width;
+			int height;
+			int inset;
+			int ox; // distance to the list
+			int oy; // between the icon and the text without a cover
+		} cover;
 	} main;
 	
 	struct { // menu

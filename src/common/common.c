@@ -52,6 +52,15 @@ UnionScreen Screen = {
 			.alt_ox		= 64, // from right
 			.alt_oy		= 20,
 		},
+		.cover = {
+			.x		= 380,
+			.y		= 96,
+			.width	= 240,
+			.height	= 240,
+			.inset	= 12,
+			.ox		= 16,
+			.oy		= 12,
+		},
 	},
 
 	.menu = {
@@ -128,7 +137,7 @@ int exactMatch(char* str1, char* str2) {
 	return !strcmp(str1, str2);
 }
 int hide(char* file_name) {
-	return (file_name[0]=='.' || file_name[0]=='_' || suffixMatch(".sbi", file_name));
+	return (file_name[0]=='.' || file_name[0]=='_' || suffixMatch(".sbi", file_name) || exactMatch(kCoverDir, file_name));
 }
 
 void trimTrailingParens(char* name) {

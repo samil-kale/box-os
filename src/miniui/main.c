@@ -182,6 +182,7 @@ typedef struct Directory {
 	char* name;
 	Array* entries;
 	IntArray* alphas;
+	int has_covers;
 	// rendering
 	int selected;
 	int start;
@@ -252,6 +253,34 @@ static void Directory_index(Directory* self) {
 	}
 }
 
+static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/Imgs/<rom name without extension>.png
+	char dir_path[256];
+	strcpy(dir_path, entry->path);
+	char* name = strrchr(dir_path, '/');
+	name[0] = '\0';
+	name += 1;
+	if (entry->type==kEntryRom) {
+		char* tmp = strrchr(name, '.');
+		if (tmp) tmp[0] = '\0';
+	}
+	snprintf(cover_path, 256, "%s/%s/%s.png", dir_path, kCoverDir, name);
+}
+static int hasCovers(Array* entries) { // a cover folder next to any entry
+	char cover_dir[256];
+	char prior_dir[256] = "";
+	for (int i=0; i<entries->count; i++) {
+		Entry* entry = entries->items[i];
+		strcpy(cover_dir, entry->path);
+		char* tmp = strrchr(cover_dir, '/');
+		tmp[0] = '\0';
+		if (exactMatch(cover_dir, prior_dir)) continue;
+		strcpy(prior_dir, cover_dir);
+		snprintf(tmp, sizeof(cover_dir) - (tmp - cover_dir), "/%s", kCoverDir);
+		if (exists(cover_dir)) return 1;
+	}
+	return 0;
+}
+
 static Array* getRoot(void);
 static Array* getRecents(void);
 static Array* getFavorites(void);
@@ -285,6 +314,7 @@ static Directory* Directory_new(char* path, int selected) {
 		self->entries = getEntries(path);
 	}
 	self->alphas = IntArray_new();
+	self->has_covers = hasCovers(self->entries);
 	self->selected = selected;
 	Directory_index(self);
 	return self;
@@ -1435,6 +1465,115 @@ static void Menu_quit(void) {
 
 ///////////////////////////////////////
 
+static SDL_Surface* cover; // of the selected entry, NULL without one
+static char cover_path[256];
+static SDL_Surface* no_cover_icon;
+static SDL_Surface* no_cover_txt;
+
+static void Cover_init(void) {
+	no_cover_icon = GFX_loadImage("no-cover.png");
+	no_cover_txt = GFX_getText("No cover", 0, 1);
+}
+static void Cover_quit(void) {
+	if (cover) SDL_FreeSurface(cover);
+	SDL_FreeSurface(no_cover_txt);
+	SDL_FreeSurface(no_cover_icon);
+}
+static SDL_Surface* scaleImage(SDL_Surface* image, int width, int height) { // averages the pixels when shrinking, repeats them when growing
+	SDL_Surface* src = SDL_CreateRGBSurface(SDL_SWSURFACE, image->w, image->h, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000);
+	SDL_SetAlpha(image, 0, 0); // copy the alpha instead of blending it
+	SDL_BlitSurface(image, NULL, src, NULL);
+	
+	SDL_Surface* dst = SDL_CreateRGBSurface(SDL_SWSURFACE, width, height, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000);
+	uint32_t* src_px = src->pixels;
+	uint32_t* dst_px = dst->pixels;
+	int src_stride = src->pitch / 4;
+	int dst_stride = dst->pitch / 4;
+	for (int y=0; y<height; y++) {
+		int y0 = y * src->h / height;
+		int y1 = (y+1) * src->h / height;
+		if (y1<=y0) y1 = y0 + 1;
+		for (int x=0; x<width; x++) {
+			int x0 = x * src->w / width;
+			int x1 = (x+1) * src->w / width;
+			if (x1<=x0) x1 = x0 + 1;
+			
+			uint32_t a = 0, r = 0, g = 0, b = 0;
+			for (int sy=y0; sy<y1; sy++) {
+				for (int sx=x0; sx<x1; sx++) {
+					uint32_t px = src_px[sy * src_stride + sx];
+					a += px >> 24;
+					r += (px >> 16) & 0xff;
+					g += (px >> 8) & 0xff;
+					b += px & 0xff;
+				}
+			}
+			uint32_t count = (y1 - y0) * (x1 - x0);
+			dst_px[y * dst_stride + x] = (a / count) << 24 | (r / count) << 16 | (g / count) << 8 | (b / count);
+		}
+	}
+	SDL_FreeSurface(src);
+	return dst;
+}
+static SDL_Surface* Cover_load(char* path) { // fits the cover into the largest one, keeping its aspect ratio
+	if (!exists(path)) return NULL;
+	
+	SDL_Surface* image = IMG_Load(path);
+	if (!image) {
+		printf("IMG_Load: %s\n", IMG_GetError());
+		return NULL;
+	}
+	
+	int max_width = Screen.main.cover.width - (2 * Screen.main.cover.inset);
+	int max_height = Screen.main.cover.height - (2 * Screen.main.cover.inset);
+	int width = image->w * max_height / image->h;
+	int height = max_height;
+	if (width>max_width) {
+		width = max_width;
+		height = image->h * max_width / image->w;
+	}
+	if (width<1) width = 1;
+	if (height<1) height = 1;
+	
+	SDL_Surface* scaled = scaleImage(image, width, height);
+	SDL_FreeSurface(image);
+	return scaled;
+}
+static void Cover_blit(SDL_Surface* surface, Entry* entry) {
+	char path[256];
+	getCoverPath(entry, path);
+	if (!exactMatch(path, cover_path)) {
+		if (cover) SDL_FreeSurface(cover);
+		cover = Cover_load(path);
+		strcpy(cover_path, path);
+	}
+	
+	int inset = Screen.main.cover.inset;
+	int width = cover ? cover->w + (2 * inset) : Screen.main.cover.width;
+	int height = cover ? cover->h + (2 * inset) : Screen.main.cover.height;
+	int x = Screen.main.cover.x + Screen.main.cover.width - width;
+	int y = Screen.main.cover.y;
+	GFX_blitWindow(surface, x, y, width, height, 2);
+	if (cover) {
+		SDL_BlitSurface(cover, NULL, surface, &(SDL_Rect){x+inset,y+inset});
+		return;
+	}
+	
+	GFX_blitWindow(surface, x+inset, y+inset, width-(2*inset), height-(2*inset), 0);
+	int content_height = no_cover_icon->h + Screen.main.cover.oy + no_cover_txt->h;
+	int oy = y + (height - content_height) / 2;
+	SDL_BlitSurface(no_cover_icon, NULL, surface, &(SDL_Rect){x+(width-no_cover_icon->w)/2,oy});
+	SDL_BlitSurface(no_cover_txt, NULL, surface, &(SDL_Rect){x+(width-no_cover_txt->w)/2,oy+no_cover_icon->h+Screen.main.cover.oy});
+}
+static int getListWidth(Directory* dir, int row, int group_width) { // leaves room for the hardware group in the first row and for the cover
+	int width = Screen.width - (2 * Screen.main.list.x) - (row==0 ? group_width : 0);
+	int cover_width = Screen.main.cover.x - Screen.main.cover.ox - Screen.main.list.x;
+	if (dir->has_covers && width>cover_width) width = cover_width;
+	return width;
+}
+
+///////////////////////////////////////
+
 int main (int argc, char *argv[]) {
 	if (autoResume()) return 0; // nothing to do
 	
@@ -1456,6 +1595,7 @@ int main (int argc, char *argv[]) {
 	
 	GFX_init();
 	GFX_ready();
+	Cover_init();
 	
 	Menu_init();
 	
@@ -1821,9 +1961,10 @@ int main (int argc, char *argv[]) {
 					int selected_row = top->selected - top->start;
 					for (int i=top->start,j=0; i<top->end; i++,j++) {
 						Entry* entry = top->entries->items[i];
-						int available_width = Screen.width - (2 * Screen.main.list.x) - (j==0 ? group_width : 0);
+						int available_width = getListWidth(top, j, group_width);
 						GFX_blitMenu(screen, entry->name, entry->path, entry->unique, j, selected_row, available_width);
 					}
+					if (top->has_covers) Cover_blit(screen, top->entries->items[top->selected]);
 				}
 				else {
 					GFX_blitBodyCopy(screen, "Empty folder", 0,0,Screen.width,Screen.height);
@@ -1857,7 +1998,7 @@ int main (int argc, char *argv[]) {
 		if (total>0) {
 			int selected_row = top->selected - top->start;
 			Entry* entry = top->entries->items[top->selected];
-			int available_width = Screen.width - (2 * Screen.main.list.x) - (selected_row==0 ? group_width : 0);
+			int available_width = getListWidth(top, selected_row, group_width);
 			if (GFX_scrollMenu(screen, entry->name, entry->path, entry->unique, selected_row, top->selected, was_dirty, dirty, available_width)) dirty = 1;
 		}
 
@@ -1875,6 +2016,7 @@ int main (int argc, char *argv[]) {
 	SDL_Flip(screen);
 
 	Menu_quit();
+	Cover_quit();
 	GFX_quit();
 
 	SDL_Quit();
