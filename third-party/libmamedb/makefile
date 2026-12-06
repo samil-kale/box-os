@@ -18,7 +18,8 @@ LDFLAGS = -Wl,--gc-sections -Wl,-s
 
 build:
 	$(CC) -c -fPIC "$(TARGET).c" -Wl,--no-as-needed $(LDFLAGS)
-	$(CC) -shared -o "lib$(TARGET).so" "$(TARGET).o" $(LDFLAGS)
+	$(CC) -c -fPIC fbadb.c -Wl,--no-as-needed $(LDFLAGS)
+	$(CC) -shared -o "lib$(TARGET).so" "$(TARGET).o" fbadb.o $(LDFLAGS)
 
 clean:
 	rm -f *.o

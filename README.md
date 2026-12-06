@@ -76,6 +76,7 @@ MiniUI maybe be simple but it's also extensible. See the [Extras readme](#) for 
 - Super Nintendo Entertainment System
 - Sega Genesis
 - Sony PlayStation
+- Arcade (FB Alpha)
 
 ## Extras
 

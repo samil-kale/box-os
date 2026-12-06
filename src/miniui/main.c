@@ -83,6 +83,11 @@ static int isMameDir(char* path) {
 	getEmuName(path, emu_name);
 	return exactMatch(emu_name, "MAME");
 }
+static int isFbaDir(char* path) {
+	char emu_name[256];
+	getEmuName(path, emu_name);
+	return exactMatch(emu_name, "FBA");
+}
 
 static void* libmamedb = 0;
 static char* (*_mamedb_en)(char* name) = (void*)-1;
@@ -95,6 +100,16 @@ static char* getMameName(char* display_name) {
 	if (_mamedb_en) _mamedb_en(display_name);
 	return display_name;
 }
+static char* (*_fbadb_en)(char* name) = (void*)-1;
+static char* getFbaName(char* display_name) {
+	if (_fbadb_en == (void*)-1) {
+		if (!libmamedb) libmamedb = dlopen("libmamedb.so", RTLD_LAZY);
+		if (libmamedb) _fbadb_en = dlsym(libmamedb, "fbadb_en");
+		else _fbadb_en = 0;
+	}
+	if (_fbadb_en) _fbadb_en(display_name);
+	return display_name;
+}
 
 // TODO: FIX FAVORITE LOGIC !
 static int readyFavoritePath2(char* rom_path, int type);
@@ -102,6 +117,7 @@ static Entry* Entry_new(char* path, int type) {
 	char display_name[256];
 	getDisplayName(path, display_name);
 	if (isMameDir(path)) getMameName(display_name);
+	else if (isFbaDir(path)) getFbaName(display_name);
 	Entry* self = malloc(sizeof(Entry));
 	self->path = strdup(path);
 	self->name = (char*)malloc(strlen(display_name)+5);

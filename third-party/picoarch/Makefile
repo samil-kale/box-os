@@ -29,7 +29,7 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 endif
 
 CORES =gambatte gpsp fceumm pcsx_rearmed picodrive pokemini mgba mgba_sgb smsplus-gx beetle-pce-fast mednafen_supafaust
-CORES+= fake-08 prboom beetle-ngp beetle-supergrafx mame2000 $(EXTRA_CORES)
+CORES+= fake-08 prboom beetle-ngp beetle-supergrafx mame2000 fbalpha $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
 
@@ -54,6 +54,10 @@ beetle-supergrafx_REPO = https://github.com/libretro/beetle-supergrafx-libretro
 beetle-supergrafx_CORE = mednafen_supergrafx_libretro.so
 # use known good revision before 6-button patches
 beetle-supergrafx_REVISION = f97cec678464dcb34d67493eb5edf8c505f4d10c
+
+fbalpha_REPO = https://github.com/libretro/fbalpha
+fbalpha_MAKEFILE = makefile.libretro
+fbalpha_REVISION = b25b724ba2046f00f6615a6ffd4eed85a7e367a0
 
 fceumm_REPO = https://github.com/libretro/libretro-fceumm
 fceumm_MAKEFILE = Makefile.libretro

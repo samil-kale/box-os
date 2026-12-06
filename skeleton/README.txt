@@ -72,6 +72,7 @@ Some emulators require or perform much better with official bios. DotUI is stric
 
 Bios file names are case-sensitive:
 
+  FBA: neogeo.zip
    FC: disksys.rom
    GB: gb_bios.bin
   GBA: gba_bios.bin

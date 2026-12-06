@@ -1,0 +1,28 @@
+diff --git a/makefile.libretro b/makefile.libretro
+--- a/makefile.libretro
++++ b/makefile.libretro
+@@ -304,6 +304,24 @@ else ifeq ($(platform), classic_armv7_a7)
+ 	CXXFLAGS += $(PLATFORM_FLAGS)
+ #######################################
+ 
++# MIYOO MINI
++else ifeq ($(platform), miyoomini)
++	TARGET := $(TARGET_NAME)_libretro.so
++	CC = $(CROSS_COMPILE)gcc
++	CXX = $(CROSS_COMPILE)g++
++	AR = $(CROSS_COMPILE)ar
++	fpic := -fPIC
++	SHARED := -shared -Wl,-no-undefined -Wl,--version-script=$(VERSION_SCRIPT)
++	PLATFORM_FLAGS = -marm -march=armv7ve+simd -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
++	USE_EXPERIMENTAL_FLAGS = 1
++	HAVE_NEON = 1
++	USE_CYCLONE = 1
++	ARCH = arm
++	ENDIANNESS_DEFINES := -DLSB_FIRST
++	LDFLAGS += -static-libgcc -static-libstdc++ -s
++	CFLAGS += $(PLATFORM_FLAGS)
++	CXXFLAGS += $(PLATFORM_FLAGS)
++
+ # Nintendo Game Cube / Wii / WiiU
+ else ifneq (,$(filter $(platform), ngc wii wiiu))
+    TARGET := $(TARGET_NAME)_libretro_$(platform).a
