@@ -383,7 +383,9 @@ void handle_emu_action(emu_action action)
 			}
 			
 			ShowMenu_t ShowMenu = (ShowMenu_t)dlsym(mmenu, "ShowMenu");
+			SDL_PauseAudio(1); // no sound in the menu or its sleep, spares the callback and the resampling
 			MenuReturnStatus status = ShowMenu(content->path, state_allowed() ? save_template_path : NULL, plat_clean_screen(), requested_state, autosave);
+			SDL_PauseAudio(0);
 			
 			char disc_path[256];
 			ChangeDisc_t ChangeDisc = (ChangeDisc_t)dlsym(mmenu, "ChangeDisc");
