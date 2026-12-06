@@ -554,17 +554,17 @@ int GFX_blitHardwareGroup(SDL_Surface* surface) {
 int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_value, int max_value) {
 	SDL_Surface* image = icon==0 ? hw_brightness : (icon==1 ? hw_volume : hw_volume_mute);
 
-	// the volume icon sets the space for every icon, so the bar stays in place
-	int width = Screen.group.inset + hw_volume->w + Screen.group.bar.ox + Screen.group.bar.width + Screen.group.inset;
+	// the widest icon sets the space for every icon, so the bar stays in place
+	int slot_width = hw_volume->w>hw_brightness->w ? hw_volume->w : hw_brightness->w;
+	int width = Screen.group.inset + slot_width + Screen.group.bar.ox + Screen.group.bar.width + Screen.group.inset;
 	int x = Screen.width - Screen.group.padding - width;
 	int y = Screen.group.padding;
 	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, width);
 
-	int icon_x = x + Screen.group.inset;
-	if (icon==0) icon_x += (hw_volume->w - hw_brightness->w) / 2;
+	int icon_x = x + Screen.group.inset + (slot_width - image->w) / 2;
 	SDL_BlitSurface(image, NULL, surface, &(SDL_Rect){icon_x,y+(Screen.group.size-image->h)/2});
 
-	int bar_x = x + Screen.group.inset + hw_volume->w + Screen.group.bar.ox;
+	int bar_x = x + Screen.group.inset + slot_width + Screen.group.bar.ox;
 	int bar_y = y + (Screen.group.size - Screen.group.bar.height) / 2;
 	GFX_blitPillShape(surface, bar_black, SDL_MapRGB(surface->format, BLACK_TRIAD), bar_x, bar_y, Screen.group.bar.width);
 	int w = Screen.group.bar.width * ((float)(value-min_value) / (max_value-min_value));
