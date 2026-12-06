@@ -253,7 +253,7 @@ static void Directory_index(Directory* self) {
 	}
 }
 
-static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/Imgs/<rom name without extension>.png
+static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/imgs/<rom name without extension>.png
 	char dir_path[256];
 	strcpy(dir_path, entry->path);
 	char* name = strrchr(dir_path, '/');
