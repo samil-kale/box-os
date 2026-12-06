@@ -429,7 +429,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	SDL_BlitSurface(copy, NULL, cache, NULL);
 	SDL_BlitSurface(overlay, NULL, cache, NULL);
 
-	GFX_blitWindow(cache, Screen.menu.window.x, Screen.menu.window.y, Screen.menu.window.width, Screen.menu.window.height, 1);
+	GFX_blitWindow(cache, Screen.menu.window.x, Screen.menu.window.y, Screen.menu.window.width, Screen.menu.window.height, 2);
 	
 	// its pill ends at the group at the top right, which changes width
 	SDL_Surface* title = GFX_getText(rom_name, 2, 0);
@@ -437,6 +437,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	Input_reset();
 	
 	int dark_gray_rgb = SDL_MapRGB(screen->format, DARK_GRAY_TRIAD);
+	int white_rgb = SDL_MapRGB(screen->format, WHITE_TRIAD);
 	
 	int status = kStatusContinue;
 	int selected = 0; // resets every launch
@@ -722,10 +723,10 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			for (int i=0; i<kItemCount; i++) {
 				char* item = items[i];
 				int disabled = !state_support && (i==kItemSave || i==kItemLoad);
-				int color = disabled ? -1 : 1; // disabled or dark gray
+				int color = disabled ? -1 : 0; // disabled or white
 				if (i==selected) {
-					GFX_blitPillShape(screen, pill_menu, dark_gray_rgb, Screen.menu.window.x+Screen.menu.list.pill_ox, Screen.menu.list.y+(i*Screen.menu.list.line_height)-((Screen.menu.list.row_height-Screen.menu.list.line_height)/2), Screen.menu.window.width-(2*Screen.menu.list.pill_ox));
-					if (!disabled) color = 0; // white
+					GFX_blitPillShape(screen, pill_menu, white_rgb, Screen.menu.window.x+Screen.menu.list.pill_ox, Screen.menu.list.y+(i*Screen.menu.list.line_height)-((Screen.menu.list.row_height-Screen.menu.list.line_height)/2), Screen.menu.window.width-(2*Screen.menu.list.pill_ox));
+					if (!disabled) color = 1; // dark gray
 				}
 
 				GFX_blitText(screen, item, 2, Screen.menu.list.x, Screen.menu.list.y+(i*Screen.menu.list.line_height)+Screen.menu.list.oy, 0, color);
@@ -737,14 +738,14 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 
 			// disc change
 			if (total_discs>1 && selected==kItemContinue) {
-				GFX_blitWindow(screen, Screen.menu.preview.x, Screen.menu.preview.y, Screen.menu.preview.width, Screen.menu.list.row_height+(Screen.menu.disc.oy*2), 1);
-				GFX_blitText(screen, disc_name, 2, Screen.menu.preview.x+Screen.menu.disc.ox, Screen.menu.list.y+Screen.menu.list.oy, 0, 1);
+				GFX_blitWindow(screen, Screen.menu.preview.x, Screen.menu.preview.y, Screen.menu.preview.width, Screen.menu.list.row_height+(Screen.menu.disc.oy*2), 2);
+				GFX_blitText(screen, disc_name, 2, Screen.menu.preview.x+Screen.menu.disc.ox, Screen.menu.list.y+Screen.menu.list.oy, 0, 0);
 			}
 			// slot preview
 			else if (state_support && (selected==kItemSave || selected==kItemLoad)) {
 				// preview window
 				SDL_Rect preview_rect = {Screen.menu.preview.x+Screen.menu.preview.inset,Screen.menu.preview.y+Screen.menu.preview.inset};
-				GFX_blitWindow(screen, Screen.menu.preview.x, Screen.menu.preview.y, Screen.menu.preview.width, Screen.menu.preview.height, 1);
+				GFX_blitWindow(screen, Screen.menu.preview.x, Screen.menu.preview.y, Screen.menu.preview.width, Screen.menu.preview.height, 2);
 				
 				if (preview_exists) { // has save, has preview
 					SDL_Surface* preview = IMG_Load(thumb_path);

@@ -13,6 +13,7 @@ static TTF_Font* font_l;
 static SDL_Surface* screen; // video surface
 static SDL_Surface* bg_white;
 static SDL_Surface* bg_black;
+static SDL_Surface* bg_dark_gray;
 
 static SDL_Color white = {WHITE_TRIAD};
 static SDL_Color black = {BLACK_TRIAD};
@@ -51,6 +52,7 @@ void GFX_init(void) {
 
 	bg_white = GFX_loadImage("bg-white.png");
 	bg_black = GFX_loadImage("bg-black.png");
+	bg_dark_gray = GFX_loadImage("bg-dark-gray.png");
 
 	pill_white = GFX_loadImage("pill-white.png");
 	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
@@ -88,6 +90,7 @@ void GFX_quit(void) {
 	
 	SDL_FreeSurface(bg_white);
 	SDL_FreeSurface(bg_black);
+	SDL_FreeSurface(bg_dark_gray);
 	
 	SDL_FreeSurface(pill_white);
 	SDL_FreeSurface(pill_dark_gray);
@@ -331,8 +334,8 @@ int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, i
 	return 1;
 }
 void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color) {
-	SDL_Surface* bg = color ? bg_white : bg_black;
-	int color_rgb = color ? SDL_MapRGB(bg->format, WHITE_TRIAD) : 0;
+	SDL_Surface* bg = color==2 ? bg_dark_gray : (color ? bg_white : bg_black);
+	int color_rgb = color==2 ? SDL_MapRGB(bg->format, DARK_GRAY_TRIAD) : (color ? SDL_MapRGB(bg->format, WHITE_TRIAD) : 0);
 	int hw = (bg->w / 2);
 	int hh = (bg->h / 2);
 	

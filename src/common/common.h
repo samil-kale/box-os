@@ -44,7 +44,7 @@
 #define GRAY_TRIAD 0x99,0x99,0x99 // button labels
 #define DARK_GRAY_TRIAD 0x26,0x26,0x26 // pills, text on white
 #define DARK_TEXT_TRIAD 0x66,0x66,0x66 // secondary text on black
-#define DISABLED_TRIAD 0xda,0xda,0xda
+#define DISABLED_TRIAD 0x66,0x66,0x66 // menu items on dark gray and on the white pill
 
 typedef enum ButtonIndex {
 	kButtonUp = 0,
@@ -240,7 +240,7 @@ int GFX_blitHardwareGroup(SDL_Surface* surface); // wifi and battery, returns th
 int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_value, int max_value); // icon=0:brightness,1:volume,2:mute, returns the width
 void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row, int available_width);
 int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force, int available_width);
-void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color); // color=0:black,1:white
+void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color); // color=0:black,1:white,2:dark gray
 void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width, int height); // white, centered in rect, multiline okay!
 int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray, no multiline
 
