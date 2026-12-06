@@ -12,7 +12,6 @@
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
 #include <net/if.h>
-#include <arpa/inet.h>
 
 #include "common.h"
 #include <msettings.h>
@@ -213,22 +212,4 @@ int getWifiState(void) {
 	else if (!isWifiConnected()) lastWifiState=1;
 	else lastWifiState=2;
 	return lastWifiState;
-}
-
-char local_ip[16];
-char* getLocalIp(void) {
-	const char ifname[IFNAMSIZ - 1] = "wlan0";
-	int fd, n;
-	struct ifreq ifr;
-	fd = socket(AF_INET, SOCK_DGRAM, 0);
-	ifr.ifr_addr.sa_family = AF_INET;
-	memcpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
-	n = ioctl(fd, SIOCGIFADDR, &ifr);
-	close(fd);
-	if (n) {
-		local_ip[0] = 0;
-		return 0;
-	}
-	strcpy(local_ip, inet_ntoa(((struct sockaddr_in*)&ifr.ifr_addr)->sin_addr));
-	return local_ip;
 }

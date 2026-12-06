@@ -86,9 +86,6 @@ cd $(dirname "$0")
 EXEC_PATH=/tmp/miniui_exec
 touch "$EXEC_PATH"  && sync
 
-MIYOO_VERSION=`/etc/fw_printenv miyoo_version`
-export MIYOO_VERSION=${MIYOO_VERSION#miyoo_version=}
-
 # Battery level debug info
 # ls /customer/app > "$USERDATA_PATH/.miniui/app_contents.txt"
 # /customer/app/axp_test > "$USERDATA_PATH/.miniui/axp_result.txt"

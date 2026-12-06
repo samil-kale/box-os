@@ -18,63 +18,64 @@ UnionScreen Screen = {
 	.height	= 480,
 
 	.font = {
-		.tiny_size		= 20,
-		.small_size		= 24,
-		.medium_size	= 28,
-		.large_size 	= 32,
-		.small_oy		= 8,
-		.medium_oy 		= 10,
-		.large_oy 		= 10,
+		.tiny_size		= 15,
+		.small_size		= 18,
+		.medium_size	= 21,
+		.large_size 	= 24,
+		.small_oy		= 6,
+		.medium_oy 		= 8,
+		.large_oy 		= 8,
 	},
 
 	.group = {
-		.padding		= 20,
-		.size			= 60,
-		.inset			= 22,
-		.button_size	= 40,
-		.button_margin	= 10,
-		.icon_gap		= 20,
+		.padding		= 16,
+		.size			= 44,
+		.inset			= 16,
+		.button_size	= 30,
+		.button_margin	= 8,
+		.icon_gap		= 15,
 		.bar = {
-			.ox		= 12,
-			.width	= 160,
-			.height	= 8,
+			.ox		= 9,
+			.width	= 120,
+			.height	= 6,
 		},
 	},
 
 	.main = {
 		.list = {
-			.row_count	= 6,
-			.x			= 20,
-			.y			= 20,
-			.ox			= 24,
-			.oy			= 8,
-			.row_height	= 60,
-			.alt_ox		= 64, // from right
-			.alt_oy		= 20,
+			.row_count		= 7,
+			.x				= 16,
+			.y				= 65,
+			.ox				= 18,
+			.oy				= 8,
+			.line_height	= 50,
+			.row_height		= 40,
+			.alt_ox			= 48, // from right
+			.alt_oy			= 15,
 		},
 		.cover = {
-			.x		= 380,
-			.y		= 96,
-			.width	= 240,
-			.height	= 240,
-			.inset	= 12,
-			.ox		= 16,
-			.oy		= 12,
+			.x		= 444,
+			.y		= 70,
+			.width	= 180,
+			.height	= 180,
+			.inset	= 9,
+			.ox		= 12,
+			.oy		= 9,
 		},
 	},
 
 	.menu = {
 		.slots = {
-			.x	= 400,
-			.y	= 357,
-			.ox	= 16,
+			.x	= 412,
+			.y	= 358,
+			.ox	= 12,
 		},
 		.disc = {
-			.ox = 130,
-			.oy = 8,
+			.ox = 136,
+			.oy = 15,
 		},
 		.preview = {
-			.x		= 296,
+			.x		= 292,
 			.y		= 105,
 			.width	= 332,
 			.height	= 270,
@@ -82,31 +83,53 @@ UnionScreen Screen = {
 		},
 
 		.title = {
-			.ox = 24,
-			.oy = 8,
+			.ox = 18,
+			.oy = 5,
 		},
 		.window = {
-			.x		= 12,
+			.x		= 16,
 			.y		= 105,
-			.width	= 280,
+			.width	= 272,
 			.height	= 270,
 		},
 		.list = {
-			.x				=  40,
+			.x				=  37,
 			.y				=  115,
-			.oy				=  3,
+			.oy				=  8,
 			.line_height	=  50,
-			.row_height		=  54,
-			.pill_ox		=  6,
+			.row_height		=  40,
+			.pill_ox		=  4,
 		},
 		.arrow = {
-			.ox = 28, // from right
-			.oy = 14,
+			.ox = 21, // from right
+			.oy = 16,
+		},
+	},
+
+	.settings = {
+		.list = {
+			.value_x	= 206,
+		},
+		.networks = {
+			.gap = 15,
+		},
+		.keyboard = {
+			.input_y		= 70,
+			.input_oy		= 5,
+			.cursor_width	= 3,
+			.cursor_height	= 27,
+			.cursor_ox		= 2,
+			.cursor_oy		= 2,
+			.x				= 98,
+			.y				= 130,
+			.key_width		= 39,
+			.key_gap		= 6,
+			.row_gap		= 10,
 		},
 	},
 
 	.body = {
-		.line_height = 48, // paired with Screen.font.large_size
+		.line_height = 36, // paired with Screen.font.large_size
 	},
 };
 

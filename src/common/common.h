@@ -132,13 +132,14 @@ typedef struct UnionScreen {
 	} group;
 
 	struct { // main
-		struct {
+		struct { // below a title, the lines are spaced like in the in-game menu
 			int row_count;
 			int x;
-			int y;
+			int y; // first line
 			int ox; // text inset in the selected pill
 			int oy;
-			int row_height;
+			int line_height;
+			int row_height; // the selected pill
 			int alt_ox;
 			int alt_oy;
 		} list;
@@ -201,6 +202,30 @@ typedef struct UnionScreen {
 		} arrow;
 	} menu;
 		
+	struct { // settings, wifi networks and the wifi password, below a title like in the in-game menu
+		struct {
+			int value_x; // second column
+		} list;
+		
+		struct {
+			int gap; // between the status, the lock and the signal
+		} networks;
+		
+		struct {
+			int input_y;
+			int input_oy;
+			int cursor_width;
+			int cursor_height;
+			int cursor_ox; // distance to the text
+			int cursor_oy;
+			int x; // first key
+			int y;
+			int key_width; // the space key fills the rest of its row
+			int key_gap;
+			int row_gap; // between the key rows
+		} keyboard;
+	} settings;
+		
 	struct {
 		int line_height;
 	} body;
@@ -253,9 +278,9 @@ void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, in
 int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force, int available_width);
 void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color); // color=0:black,1:white,2:dark gray
 void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width, int height); // white, centered in rect, multiline okay!
-int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray, no multiline
+int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray,2:black,3:gray, no multiline
 
-SDL_Surface* GFX_getText(char* text, int size, int color); // color=0:white,1:dark text
+SDL_Surface* GFX_getText(char* text, int size, int color); // color=0:white,1:dark text,2:black,3:gray
 
 void waitForWake(void);
 void fauxSleep(void);
@@ -274,7 +299,5 @@ int preventAutosleep(void);
 int isWifiOn(void);
 int isWifiConnected(void);
 int getWifiState(void);
-
-char* getLocalIp(void);
 
 #endif

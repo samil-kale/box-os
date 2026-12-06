@@ -10,6 +10,10 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <dlfcn.h>
+#include <poll.h>
+#include <sys/stat.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 #include "../common/common.h"
 
@@ -432,7 +436,7 @@ static int restore_end = 0;
 
 ///////////////////////////////////////
 
-#define kMaxRecents 24 // a multiple of all menu rows
+#define kMaxRecents 21 // a multiple of all menu rows
 static void saveRecents(void) {
 	FILE* file = fopen(Paths.recentPath, "w");
 	if (file) {
@@ -478,7 +482,7 @@ static int favHasM3u(char* rom_path, char* m3u_path) {
 	return exists(m3u_path);
 }
 
-#define kMaxFavorites 60 // a multiple of all menu rows
+#define kMaxFavorites 63 // a multiple of all menu rows
 static void saveFavorites(void) {
 	FILE* file = fopen(Paths.favPath, "w");
 	if (file) {
@@ -1565,11 +1569,533 @@ static void Cover_blit(SDL_Surface* surface, Entry* entry) {
 	SDL_BlitSurface(no_cover_icon, NULL, surface, &(SDL_Rect){x+(width-no_cover_icon->w)/2,oy});
 	SDL_BlitSurface(no_cover_txt, NULL, surface, &(SDL_Rect){x+(width-no_cover_txt->w)/2,oy+no_cover_icon->h+Screen.main.cover.oy});
 }
-static int getListWidth(Directory* dir, int row, int group_width) { // leaves room for the hardware group in the first row and for the cover
-	int width = Screen.width - (2 * Screen.main.list.x) - (row==0 ? group_width : 0);
+static int getListWidth(Directory* dir) { // leaves room for the cover
+	int width = Screen.width - (2 * Screen.main.list.x);
 	int cover_width = Screen.main.cover.x - Screen.main.cover.ox - Screen.main.list.x;
 	if (dir->has_covers && width>cover_width) width = cover_width;
 	return width;
+}
+
+///////////////////////////////////////
+
+// wifi, joins networks over the control interface of wpa_supplicant, which saves them in its config
+// WiFi.pak/wifi.sh switches the hardware and the services, $USERDATA_PATH/.wifi/wifi_on.txt keeps the setting
+
+#define kWifiCtrlPath "/var/run/wpa_supplicant/wlan0"
+#define kWifiReplyPath "/tmp/miniui-wpa" // our end of the control interface
+#define kWifiReplyTimeout 2000
+#define kWifiJoinTimeout 30000
+#define kMaxNetworks 32
+
+typedef struct Network {
+	char ssid[33];
+	int level; // signal 1-3
+	int secured;
+} Network;
+
+static int wifi_fd = -1;
+static Network networks[kMaxNetworks]; // found by the last scan
+static int network_count = 0;
+static char wifi_ssid[33]; // of the joined network, empty without
+static Network wifi_target; // joined last or opened in the password page
+static int wifi_status = 0; // of wifi_target, 0:none,1:joining,2:wrong password,3:failed
+static unsigned long wifi_join_start = 0;
+
+static void Wifi_close(void) {
+	if (wifi_fd<0) return;
+	close(wifi_fd);
+	unlink(kWifiReplyPath);
+	wifi_fd = -1;
+}
+static int Wifi_request(char* cmd, char* reply, int reply_size) { // returns the length of the reply, -1 without wpa_supplicant
+	if (wifi_fd<0) {
+		struct sockaddr_un local = {.sun_family=AF_UNIX, .sun_path=kWifiReplyPath};
+		struct sockaddr_un remote = {.sun_family=AF_UNIX, .sun_path=kWifiCtrlPath};
+		wifi_fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+		if (wifi_fd<0) return -1;
+		unlink(kWifiReplyPath);
+		if (bind(wifi_fd, (struct sockaddr*)&local, sizeof(local)) || connect(wifi_fd, (struct sockaddr*)&remote, sizeof(remote))) {
+			Wifi_close();
+			return -1;
+		}
+	}
+
+	while (recv(wifi_fd, reply, reply_size, MSG_DONTWAIT)>0); // drops replies that came too late
+	if (send(wifi_fd, cmd, strlen(cmd), 0)<0) {
+		Wifi_close(); // wpa_supplicant quit or restarted
+		return -1;
+	}
+	struct pollfd pfd = {.fd=wifi_fd, .events=POLLIN};
+	if (poll(&pfd, 1, kWifiReplyTimeout)<=0) return -1;
+	int len = recv(wifi_fd, reply, reply_size-1, 0);
+	if (len<0) {
+		Wifi_close();
+		return -1;
+	}
+	reply[len] = '\0';
+	return len;
+}
+static int Wifi_command(char* cmd) { // 1 when wpa_supplicant replied OK
+	char reply[64];
+	return Wifi_request(cmd, reply, sizeof(reply))>0 && prefixMatch("OK", reply);
+}
+static void Wifi_run(char* action) { // on, off or renew, in the background
+	char cmd[256];
+	snprintf(cmd, sizeof(cmd), "LD_PRELOAD= '%s/WiFi.pak/wifi.sh' %s > /dev/null 2>&1 &", Paths.paksDir, action);
+	system(cmd);
+}
+static void Wifi_toggle(void) {
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.wifi", Paths.userdataDir);
+	mkdir(path, 0755);
+	snprintf(path, sizeof(path), "%s/.wifi/wifi_on.txt", Paths.userdataDir);
+	if (isWifiOn()) {
+		unlink(path);
+		Wifi_close();
+		wifi_ssid[0] = '\0';
+		wifi_status = 0;
+		Wifi_run("off");
+	}
+	else {
+		touch(path);
+		Wifi_run("on");
+	}
+}
+
+static void decodeSsid(char* in, char* out, int out_size) { // undoes the escaping in the replies of wpa_supplicant
+	int len = 0;
+	while (*in && len<out_size-1) {
+		char c = *in++;
+		if (c=='\\' && *in) {
+			c = *in++;
+			if (c=='n') c = '\n';
+			else if (c=='r') c = '\r';
+			else if (c=='t') c = '\t';
+			else if (c=='e') c = '\033';
+			else if (c=='x' && isxdigit(in[0]) && isxdigit(in[1])) {
+				char hex[3] = {in[0],in[1],'\0'};
+				c = strtol(hex, NULL, 16);
+				in += 2;
+			}
+		}
+		out[len++] = c;
+	}
+	out[len] = '\0';
+}
+static int splitTabs(char* line, char** fields, int count) { // in place, returns the number of fields
+	int i = 0;
+	fields[i++] = line;
+	while (i<count && (line=strchr(line, '\t'))) {
+		*line++ = '\0';
+		fields[i++] = line;
+	}
+	return i;
+}
+
+static void Wifi_updateStatus(void) { // the joined network
+	char reply[1024];
+	wifi_ssid[0] = '\0';
+	if (Wifi_request("STATUS", reply, sizeof(reply))<0 || !strstr(reply, "wpa_state=COMPLETED")) return;
+
+	char* ssid = strstr(reply, "\nssid=");
+	if (!ssid) return;
+	ssid += strlen("\nssid=");
+	char* end = strchr(ssid, '\n');
+	if (end) *end = '\0';
+	decodeSsid(ssid, wifi_ssid, sizeof(wifi_ssid));
+}
+static int Wifi_getNetwork(char* ssid, int* temp_disabled) { // id of the saved network, -1 without
+	char reply[4096];
+	if (Wifi_request("LIST_NETWORKS", reply, sizeof(reply))<0) return -1;
+
+	char* save;
+	char* line = strtok_r(reply, "\n", &save); // header
+	while ((line=strtok_r(NULL, "\n", &save))) {
+		char* fields[4]; // network id, ssid, bssid, flags
+		if (splitTabs(line, fields, 4)<4) continue;
+
+		char name[33];
+		decodeSsid(fields[1], name, sizeof(name));
+		if (!exactMatch(name, ssid)) continue;
+
+		if (temp_disabled) *temp_disabled = strstr(fields[3], "[TEMP-DISABLED]")!=NULL; // eg. after a wrong password
+		return atoi(fields[0]);
+	}
+	return -1;
+}
+static int Network_compare(const void* a, const void* b) { // joined first, then by signal and name
+	Network* network_a = (Network*)a;
+	Network* network_b = (Network*)b;
+	int joined_a = exactMatch(network_a->ssid, wifi_ssid);
+	int joined_b = exactMatch(network_b->ssid, wifi_ssid);
+	if (joined_a!=joined_b) return joined_b - joined_a;
+	if (network_a->level!=network_b->level) return network_b->level - network_a->level;
+	return strcasecmp(network_a->ssid, network_b->ssid);
+}
+static void Wifi_updateNetworks(void) {
+	char reply[4096];
+	network_count = 0;
+	if (Wifi_request("SCAN_RESULTS", reply, sizeof(reply))<0) return;
+
+	char* save;
+	char* line = strtok_r(reply, "\n", &save); // header
+	while ((line=strtok_r(NULL, "\n", &save)) && network_count<kMaxNetworks) {
+		char* fields[5]; // bssid, frequency, signal level, flags, ssid
+		if (splitTabs(line, fields, 5)<5) continue;
+
+		Network network;
+		decodeSsid(fields[4], network.ssid, sizeof(network.ssid));
+		if (!network.ssid[0]) continue; // hidden
+		int signal = atoi(fields[2]); // dBm
+		network.level = signal>=-60 ? 3 : (signal>=-75 ? 2 : 1);
+		network.secured = strstr(fields[3], "WPA") || strstr(fields[3], "RSN") || strstr(fields[3], "WEP");
+
+		// one row per name, access points of the same network share it
+		int i = 0;
+		while (i<network_count && !exactMatch(networks[i].ssid, network.ssid)) i++;
+		if (i==network_count) networks[network_count++] = network;
+		else if (networks[i].level<network.level) networks[i].level = network.level;
+	}
+	qsort(networks, network_count, sizeof(Network), Network_compare);
+}
+static int Wifi_select(char* password) { // starts joining wifi_target, password NULL keeps the saved one, returns 1 on success
+	char cmd[256];
+	int id = Wifi_getNetwork(wifi_target.ssid, NULL);
+	if (id<0) {
+		char reply[16];
+		if (Wifi_request("ADD_NETWORK", reply, sizeof(reply))<=0 || !isdigit(reply[0])) return 0;
+		id = atoi(reply);
+
+		// in hex, the name may hold quotes
+		int len = snprintf(cmd, sizeof(cmd), "SET_NETWORK %i ssid ", id);
+		for (char* c=wifi_target.ssid; *c; c++) len += snprintf(cmd+len, sizeof(cmd)-len, "%02x", (unsigned char)*c);
+		if (!Wifi_command(cmd)) return 0;
+
+		if (!wifi_target.secured) {
+			snprintf(cmd, sizeof(cmd), "SET_NETWORK %i key_mgmt NONE", id);
+			if (!Wifi_command(cmd)) return 0;
+		}
+	}
+	if (password) {
+		snprintf(cmd, sizeof(cmd), "SET_NETWORK %i psk \"%s\"", id, password);
+		if (!Wifi_command(cmd)) return 0;
+	}
+	snprintf(cmd, sizeof(cmd), "SELECT_NETWORK %i", id); // disables the other networks until ENABLE_NETWORK
+	return Wifi_command(cmd);
+}
+static void Wifi_join(char* password) {
+	int len = password ? strlen(password) : 0;
+	if (password && (len<8 || len>63)) { // wpa_supplicant only takes passphrases of this length
+		wifi_status = 2;
+		return;
+	}
+
+	if (Wifi_select(password)) {
+		wifi_status = 1;
+		wifi_join_start = SDL_GetTicks();
+	}
+	else {
+		wifi_status = 3;
+		Wifi_command("RECONFIGURE"); // drops what was set, back to the saved networks
+	}
+}
+static void Wifi_poll(void) { // follows joining wifi_target, call after Wifi_updateStatus()
+	if (wifi_status!=1) return;
+
+	if (exactMatch(wifi_ssid, wifi_target.ssid)) {
+		Wifi_command("ENABLE_NETWORK all");
+		Wifi_command("SAVE_CONFIG");
+		Wifi_run("renew"); // an address from the new network
+		wifi_status = 0;
+		return;
+	}
+
+	int temp_disabled = 0;
+	Wifi_getNetwork(wifi_target.ssid, &temp_disabled);
+	if (temp_disabled || SDL_GetTicks()-wifi_join_start>=kWifiJoinTimeout) {
+		wifi_status = temp_disabled && wifi_target.secured ? 2 : 3;
+		Wifi_command("RECONFIGURE"); // back to the saved networks
+	}
+}
+
+///////////////////////////////////////
+
+// settings, opened with MENU, the wifi networks and the keyboard for their password
+
+enum {
+	kPageGames,
+	kPageSettings,
+	kPageNetworks,
+	kPagePassword,
+};
+
+enum {
+	kSettingWifi,
+	kSettingNetwork,
+	kSettingBrightness,
+	kSettingVolume,
+	kSettingPowerButton,
+	kSettingInfo,
+};
+#define kSettingCount 6
+
+#define kKeyLayerCount 3
+#define kKeyRowCount 4
+#define kKeyColCount 10
+static char* key_layers[kKeyLayerCount][kKeyRowCount] = { // a row shorter than kKeyColCount ends with the space key
+	{"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm."},
+	{"1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM."},
+	{"!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.<>/?", "`~"},
+};
+static char* key_layer_names[kKeyLayerCount] = {"abc", "ABC", "#+="};
+#define kMaxPassword 63
+
+static int settings_selected = 0;
+static int network_selected = 0;
+static int network_start = 0; // first visible row
+static char password[kMaxPassword+1];
+static int key_layer = 0;
+static int key_row = 0;
+static int key_col = 0; // the space key spans several columns
+static char release[256];
+
+static SDL_Surface* pill_dark_gray;
+static SDL_Surface* pill_menu;
+static SDL_Surface* pill_key;
+static SDL_Surface* pill_key_dark_gray;
+static SDL_Surface* bar_white;
+static SDL_Surface* bar_dark_gray;
+static SDL_Surface* bar_gray;
+static SDL_Surface* wifi_lock;
+static SDL_Surface* wifi_lock_highlighted;
+static SDL_Surface* wifi_connected;
+static SDL_Surface* wifi_connected_highlighted;
+static SDL_Surface* wifi_signal[3];
+static SDL_Surface* wifi_signal_highlighted[3];
+
+static void Settings_init(void) {
+	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
+	pill_menu = GFX_loadImage("pill-menu.png");
+	pill_key = GFX_loadImage("pill-key.png");
+	pill_key_dark_gray = GFX_loadImage("pill-key-dark-gray.png");
+	bar_white = GFX_loadImage("bar-white.png");
+	bar_dark_gray = GFX_loadImage("bar-dark-gray.png");
+	bar_gray = GFX_loadImage("bar-gray.png");
+	wifi_lock = GFX_loadImage("wifi-lock.png");
+	wifi_lock_highlighted = GFX_loadImage("wifi-lock-highlighted.png");
+	wifi_connected = GFX_loadImage("wifi-connected.png");
+	wifi_connected_highlighted = GFX_loadImage("wifi-connected-highlighted.png");
+	for (int i=0; i<3; i++) {
+		char name[64];
+		snprintf(name, sizeof(name), "wifi-signal-%i.png", i+1);
+		wifi_signal[i] = GFX_loadImage(name);
+		snprintf(name, sizeof(name), "wifi-signal-%i-highlighted.png", i+1);
+		wifi_signal_highlighted[i] = GFX_loadImage(name);
+	}
+
+	getFile("./version.txt", release, sizeof(release));
+	trimTrailingNewlines(release);
+}
+static void Settings_quit(void) {
+	SDL_FreeSurface(pill_dark_gray);
+	SDL_FreeSurface(pill_menu);
+	SDL_FreeSurface(pill_key);
+	SDL_FreeSurface(pill_key_dark_gray);
+	SDL_FreeSurface(bar_white);
+	SDL_FreeSurface(bar_dark_gray);
+	SDL_FreeSurface(bar_gray);
+	SDL_FreeSurface(wifi_lock);
+	SDL_FreeSurface(wifi_lock_highlighted);
+	SDL_FreeSurface(wifi_connected);
+	SDL_FreeSurface(wifi_connected_highlighted);
+	for (int i=0; i<3; i++) {
+		SDL_FreeSurface(wifi_signal[i]);
+		SDL_FreeSurface(wifi_signal_highlighted[i]);
+	}
+	Wifi_close();
+}
+
+static void blitTitle(SDL_Surface* surface, char* name, int group_width) { // like in the in-game menu, ends at the group at the top right
+	SDL_Surface* title = GFX_getText(name, 2, 0);
+	int max_width = Screen.width - (2 * Screen.group.padding) - group_width - (2 * Screen.menu.title.ox);
+	int title_width = title->w<max_width ? title->w : max_width;
+	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), Screen.group.padding, Screen.group.padding, title_width + (2 * Screen.menu.title.ox));
+	SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, surface, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+Screen.menu.title.oy});
+	SDL_FreeSurface(title);
+}
+static void blitBar(SDL_Surface* surface, int x, int y, int value, int min_value, int max_value, int selected) {
+	SDL_Surface* track = selected ? bar_gray : bar_dark_gray;
+	SDL_Surface* fill = selected ? bar_dark_gray : bar_white;
+	GFX_blitPillShape(surface, track, selected ? SDL_MapRGB(surface->format, GRAY_TRIAD) : SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, Screen.group.bar.width);
+	int w = Screen.group.bar.width * (value-min_value) / (max_value-min_value);
+	if (w>0) GFX_blitPillShape(surface, fill, selected ? SDL_MapRGB(surface->format, DARK_GRAY_TRIAD) : SDL_MapRGB(surface->format, WHITE_TRIAD), x, y, w);
+}
+
+static void Settings_blit(SDL_Surface* surface, int group_width) {
+	blitTitle(surface, "Settings", group_width);
+
+	int wifi_on = isWifiOn();
+	if (wifi_on) Wifi_updateStatus();
+
+	char* labels[kSettingCount] = {"WiFi", "Network", "Brightness", "Volume", "Power button", "Info"};
+	for (int i=0; i<kSettingCount; i++) {
+		int selected = i==settings_selected;
+		int disabled = i==kSettingNetwork && !wifi_on;
+
+		char* value = NULL;
+		int bar_value = -1;
+		int bar_min = 0;
+		int bar_max = 0;
+		switch (i) {
+			case kSettingWifi: value = wifi_on ? "On" : "Off"; break;
+			case kSettingNetwork: if (wifi_on) value = wifi_ssid[0] ? wifi_ssid : "Not connected"; break;
+			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
+			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
+			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
+			case kSettingInfo: if (selected) value = release; break;
+		}
+		if (value && !value[0]) value = NULL;
+
+		int x = Screen.main.list.x;
+		int y = Screen.main.list.y + (i * Screen.main.list.line_height);
+		int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
+		int value_x = Screen.settings.list.value_x;
+		int max_value_width = Screen.width - Screen.main.list.x - Screen.main.list.ox - value_x;
+
+		SDL_Surface* label_text = GFX_getText(labels[i], 2, disabled ? 1 : (selected ? 2 : 0));
+		SDL_Surface* value_text = value ? GFX_getText(value, 2, selected ? 1 : 3) : NULL;
+		int value_width = value_text ? (value_text->w<max_value_width ? value_text->w : max_value_width) : 0;
+
+		if (selected) {
+			int width = (2 * Screen.main.list.ox) + label_text->w;
+			if (bar_value>=0) width = value_x + Screen.group.bar.width + Screen.main.list.ox - x;
+			else if (value_text) width = value_x + value_width + Screen.main.list.ox - x;
+			GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), x, pill_y, width);
+		}
+
+		SDL_BlitSurface(label_text, NULL, surface, &(SDL_Rect){x+Screen.main.list.ox,y+Screen.main.list.oy});
+		SDL_FreeSurface(label_text);
+		if (value_text) {
+			SDL_BlitSurface(value_text, &(SDL_Rect){0,0,max_value_width,value_text->h}, surface, &(SDL_Rect){value_x,y+Screen.main.list.oy});
+			SDL_FreeSurface(value_text);
+		}
+		if (bar_value>=0) blitBar(surface, value_x, pill_y + ((pill_menu->h - Screen.group.bar.height) / 2), bar_value, bar_min, bar_max, selected);
+	}
+}
+
+static void Networks_scroll(void) { // keeps the selected row visible
+	int row_count = Screen.main.list.row_count;
+	if (network_selected>=network_count) network_selected = network_count>0 ? network_count-1 : 0;
+	if (network_selected<network_start) network_start = network_selected;
+	else if (network_selected>=network_start+row_count) network_start = network_selected - row_count + 1;
+}
+static void Networks_update(void) { // keeps the selected network when the rows move
+	char ssid[33] = "";
+	if (network_selected<network_count) strcpy(ssid, networks[network_selected].ssid);
+	Wifi_updateNetworks();
+	for (int i=0; i<network_count; i++) {
+		if (exactMatch(networks[i].ssid, ssid)) network_selected = i;
+	}
+	Networks_scroll();
+}
+
+static void Networks_blit(SDL_Surface* surface, int group_width) {
+	blitTitle(surface, "WiFi networks", group_width);
+
+	if (network_count==0) {
+		GFX_blitBodyCopy(surface, "Searching\xE2\x80\xA6", 0,0,Screen.width,Screen.height);
+		return;
+	}
+
+	for (int i=network_start,j=0; i<network_count && j<Screen.main.list.row_count; i++,j++) {
+		Network* network = &networks[i];
+		int selected = i==network_selected;
+		int x = Screen.main.list.x;
+		int y = Screen.main.list.y + (j * Screen.main.list.line_height);
+		int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
+		int width = Screen.width - (2 * Screen.main.list.x);
+		if (selected) GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), x, pill_y, width);
+
+		// from the right: the signal, the lock and the status
+		int right = x + width - Screen.main.list.ox;
+		SDL_Surface* signal = (selected ? wifi_signal_highlighted : wifi_signal)[network->level-1];
+		right -= signal->w;
+		SDL_BlitSurface(signal, NULL, surface, &(SDL_Rect){right,pill_y+(Screen.main.list.row_height-signal->h)/2});
+
+		if (network->secured) {
+			SDL_Surface* lock = selected ? wifi_lock_highlighted : wifi_lock;
+			right -= Screen.settings.networks.gap + lock->w;
+			SDL_BlitSurface(lock, NULL, surface, &(SDL_Rect){right,pill_y+(Screen.main.list.row_height-lock->h)/2});
+		}
+
+		char* status = NULL;
+		if (exactMatch(network->ssid, wifi_ssid)) {
+			SDL_Surface* connected = selected ? wifi_connected_highlighted : wifi_connected;
+			right -= Screen.settings.networks.gap + connected->w;
+			SDL_BlitSurface(connected, NULL, surface, &(SDL_Rect){right,pill_y+(Screen.main.list.row_height-connected->h)/2});
+		}
+		else if (exactMatch(network->ssid, wifi_target.ssid)) {
+			if (wifi_status==1) status = "Connecting\xE2\x80\xA6";
+			else if (wifi_status==2) status = "Wrong password";
+			else if (wifi_status==3) status = "Failed";
+		}
+		if (status) {
+			SDL_Surface* text = GFX_getText(status, 0, selected ? 1 : 3);
+			right -= Screen.settings.networks.gap + text->w;
+			SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){right,pill_y+(Screen.main.list.row_height-text->h)/2});
+			SDL_FreeSurface(text);
+		}
+
+		int name_x = x + Screen.main.list.ox;
+		int max_width = right - Screen.settings.networks.gap - name_x;
+		SDL_Surface* name = GFX_getText(network->ssid, 2, selected ? 2 : 0);
+		SDL_BlitSurface(name, &(SDL_Rect){0,0,max_width,name->h}, surface, &(SDL_Rect){name_x,y+Screen.main.list.oy});
+		SDL_FreeSurface(name);
+	}
+}
+
+static void Password_blit(SDL_Surface* surface, int group_width) {
+	blitTitle(surface, wifi_target.ssid, group_width);
+
+	// input, shows the end of a long password
+	int x = Screen.main.list.x;
+	int y = Screen.settings.keyboard.input_y;
+	int width = Screen.width - (2 * Screen.main.list.x);
+	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, width);
+
+	int text_x = x + Screen.main.list.ox;
+	int text_y = y + Screen.settings.keyboard.input_oy;
+	int cursor_x = text_x;
+	if (password[0]) {
+		SDL_Surface* text = GFX_getText(password, 2, 0);
+		int max_width = width - (2 * Screen.main.list.ox) - Screen.settings.keyboard.cursor_ox - Screen.settings.keyboard.cursor_width;
+		int ox = text->w>max_width ? text->w-max_width : 0;
+		SDL_BlitSurface(text, &(SDL_Rect){ox,0,max_width,text->h}, surface, &(SDL_Rect){text_x,text_y});
+		cursor_x += text->w - ox + Screen.settings.keyboard.cursor_ox;
+		SDL_FreeSurface(text);
+	}
+	SDL_FillRect(surface, &(SDL_Rect){cursor_x,text_y+Screen.settings.keyboard.cursor_oy,Screen.settings.keyboard.cursor_width,Screen.settings.keyboard.cursor_height}, SDL_MapRGB(surface->format, WHITE_TRIAD));
+
+	// keys
+	int key_pitch = Screen.settings.keyboard.key_width + Screen.settings.keyboard.key_gap;
+	for (int row=0; row<kKeyRowCount; row++) {
+		char* keys = key_layers[key_layer][row];
+		int len = strlen(keys);
+		for (int col=0; col<kKeyColCount; col++) {
+			int is_space = col>=len;
+			int selected = row==key_row && (is_space ? key_col>=len : key_col==col);
+			int key_x = Screen.settings.keyboard.x + (col * key_pitch);
+			int key_y = Screen.settings.keyboard.y + (row * (pill_key->h + Screen.settings.keyboard.row_gap));
+			int key_width = ((is_space ? kKeyColCount-len : 1) * key_pitch) - Screen.settings.keyboard.key_gap;
+			GFX_blitPillShape(surface, selected ? pill_key : pill_key_dark_gray, selected ? SDL_MapRGB(surface->format, WHITE_TRIAD) : SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), key_x, key_y, key_width);
+
+			char label[2] = {keys[col], '\0'};
+			SDL_Surface* text = GFX_getText(is_space ? "space" : label, 1, selected ? 2 : 0);
+			SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){key_x+(key_width-text->w)/2,key_y+(pill_key->h-text->h)/2});
+			SDL_FreeSurface(text);
+			if (is_space) break;
+		}
+	}
 }
 
 ///////////////////////////////////////
@@ -1596,6 +2122,7 @@ int main (int argc, char *argv[]) {
 	GFX_init();
 	GFX_ready();
 	Cover_init();
+	Settings_init();
 	
 	Menu_init();
 	
@@ -1604,7 +2131,9 @@ int main (int argc, char *argv[]) {
 	int was_charging = isCharging();
 	int was_charge = getInt("/tmp/battery");
 	unsigned long charge_start = SDL_GetTicks();
-	int show_version = 0;
+	int page = kPageGames;
+	unsigned long networks_start = 0;
+	unsigned long scan_start = 0;
 	int show_setting = 0; // 1=brightness,2=volume
 	int setting_value = 0;
 	int setting_min = 0;
@@ -1623,15 +2152,135 @@ int main (int argc, char *argv[]) {
 		int selected = top->selected;
 		int total = top->entries->count;
 		
-		if (show_version) {
-			if ((Input_justPressed(kButtonB) || Input_justReleased(kButtonMenu)) && show_setting == 0) {
-				show_version = 0;
+		if (page!=kPageGames && Input_justReleased(kButtonMenu) && show_setting == 0) {
+			page = kPageGames;
+			dirty = 1;
+		}
+		else if (page==kPageSettings) {
+			if (Input_justPressed(kButtonB)) {
+				page = kPageGames;
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonUp)) {
+				settings_selected = (settings_selected + kSettingCount - 1) % kSettingCount;
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonDown)) {
+				settings_selected = (settings_selected + 1) % kSettingCount;
+				dirty = 1;
+			}
+			else if (Input_justPressed(kButtonA)) {
+				if (settings_selected==kSettingWifi) {
+					Wifi_toggle();
+				}
+				else if (settings_selected==kSettingNetwork && isWifiOn()) {
+					page = kPageNetworks;
+					network_selected = 0;
+					network_start = 0;
+					networks_start = 0; // refreshes right away
+					scan_start = 0;
+				}
+				else if (settings_selected==kSettingPowerButton) {
+					SetPowerButton(!GetPowerButton());
+				}
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonLeft) || Input_justRepeated(kButtonRight)) {
+				int step = Input_justRepeated(kButtonLeft) ? -1 : 1;
+				if (settings_selected==kSettingBrightness) {
+					int value = GetBrightness() + step;
+					if (value>=MIN_BRIGHTNESS && value<=MAX_BRIGHTNESS) SetBrightness(value);
+				}
+				else if (settings_selected==kSettingVolume) {
+					int value = GetVolume() + step;
+					if (value>=MIN_VOLUME && value<=MAX_VOLUME) {
+						SetVolume(value);
+						SetMute(value==0); // like keymon
+					}
+				}
+				dirty = 1;
+			}
+		}
+		else if (page==kPageNetworks) {
+			if (Input_justPressed(kButtonB)) {
+				page = kPageSettings;
+				dirty = 1;
+			}
+			else if (network_count>0 && (Input_justRepeated(kButtonUp) || Input_justRepeated(kButtonDown))) {
+				int step = Input_justRepeated(kButtonUp) ? -1 : 1;
+				network_selected = (network_selected + network_count + step) % network_count;
+				Networks_scroll();
+				dirty = 1;
+			}
+			else if (network_count>0 && Input_justPressed(kButtonA) && wifi_status!=1) {
+				Network* network = &networks[network_selected];
+				if (!exactMatch(network->ssid, wifi_ssid)) {
+					int failed = exactMatch(network->ssid, wifi_target.ssid) && wifi_status>=2;
+					wifi_target = *network;
+					wifi_status = 0;
+					if (network->secured && (failed || Wifi_getNetwork(network->ssid, NULL)<0)) {
+						password[0] = '\0';
+						key_layer = 0;
+						key_row = 0;
+						key_col = 0;
+						page = kPagePassword;
+					}
+					else {
+						Wifi_join(NULL);
+					}
+					dirty = 1;
+				}
+			}
+		}
+		else if (page==kPagePassword) {
+			char* keys = key_layers[key_layer][key_row];
+			int len = strlen(keys);
+			int first_col = key_col<len ? key_col : len; // of the selected key
+			int last_col = key_col<len ? key_col : kKeyColCount-1;
+			if (Input_justRepeated(kButtonUp)) {
+				key_row = (key_row + kKeyRowCount - 1) % kKeyRowCount;
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonDown)) {
+				key_row = (key_row + 1) % kKeyRowCount;
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonLeft)) {
+				key_col = first_col>0 ? first_col-1 : kKeyColCount-1;
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonRight)) {
+				key_col = last_col<kKeyColCount-1 ? last_col+1 : 0;
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonA)) {
+				int length = strlen(password);
+				if (length<kMaxPassword) {
+					password[length] = key_col<len ? keys[key_col] : ' ';
+					password[length+1] = '\0';
+				}
+				dirty = 1;
+			}
+			else if (Input_justPressed(kButtonB)) {
+				int length = strlen(password);
+				if (length>0) password[length-1] = '\0';
+				else page = kPageNetworks;
+				dirty = 1;
+			}
+			else if (Input_justPressed(kButtonSelect)) {
+				key_layer = (key_layer + 1) % kKeyLayerCount;
+				dirty = 1;
+			}
+			else if (Input_justPressed(kButtonStart)) {
+				Wifi_join(password);
+				page = kPageNetworks;
 				dirty = 1;
 			}
 		}
 		else {
 			if (!is_simple && Input_justReleased(kButtonMenu) && show_setting == 0) {
-				show_version = 1;
+				page = kPageSettings;
+				settings_selected = 0;
 				dirty = 1;
 			}
 			
@@ -1823,7 +2472,7 @@ int main (int argc, char *argv[]) {
 			charge_start = now;
 		}
 
-		if (power_start && now-power_start>=1000) {
+		if ((power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton())) {
 			powerOff();
 			// return 0; // we should never reach this point
 		}
@@ -1846,6 +2495,20 @@ int main (int argc, char *argv[]) {
 		if (!dirty && now-wifi_start>=kWifiCheckDelay) {
 			if (getWifiState() != wifi_state)
 				dirty = 1;
+		}
+
+		#define kNetworksDelay 1000
+		#define kScanDelay 10000
+		if ((page==kPageNetworks || wifi_status==1) && now-networks_start>=kNetworksDelay) {
+			if (page==kPageNetworks && wifi_status!=1 && (network_count==0 || now-scan_start>=kScanDelay)) { // a scan would hold up joining
+				Wifi_command("SCAN"); // the results come in a few seconds later
+				scan_start = now;
+			}
+			Wifi_updateStatus();
+			Wifi_poll();
+			if (page==kPageNetworks) Networks_update();
+			networks_start = now;
+			dirty = 1;
 		}
 
 		int was_dirty = dirty; // dirty list (not including settings/battery)
@@ -1897,71 +2560,22 @@ int main (int argc, char *argv[]) {
 				wifi_state = lastWifiState;
 			}
 
-			if (show_version) {
-				char release[256];
-				getFile("./version.txt", release, 256);
-
-				char *tmp,*commit;
-				commit = strrchr(release, '\n');
-				commit[0] = '\0';
-				commit = strrchr(release, '\n')+1;
-				tmp = strchr(release, '\n');
-				tmp[0] = '\0';
-
-				SDL_Surface* release_txt = GFX_getText("Release", 2, 1);
-				SDL_Surface* version_txt = GFX_getText(release, 2, 0);
-				SDL_Surface* commit_txt = GFX_getText("Commit", 2, 1);
-				SDL_Surface* hash_txt = GFX_getText(commit, 2, 0);
-
-				SDL_Surface* firmware_txt = GFX_getText("Firmware", 2, 1);
-				SDL_Surface* date_txt = GFX_getText(getenv("MIYOO_VERSION"), 2, 0);
-
-				int x = firmware_txt->w + 12;
-				int w = x + version_txt->w;
-				int h = 48 * 4;
-				int fw_y = 144;
-
-				SDL_Surface* ip_txt;
-				SDL_Surface* addr_txt;
-				char* ip = getLocalIp();
-				if (ip) {
-					ip_txt = GFX_getText("IP", 2, 1);
-					addr_txt = GFX_getText(ip, 2, 0);
-					h += 48;
-					fw_y -= 24;
-				}
-
-				SDL_Surface* version = SDL_CreateRGBSurface(0,w,h,16,0,0,0,0);
-
-				SDL_BlitSurface(release_txt, NULL, version, &(SDL_Rect){0, 0});
-				SDL_BlitSurface(version_txt, NULL, version, &(SDL_Rect){x,0});
-				SDL_BlitSurface(commit_txt, NULL, version, &(SDL_Rect){0,48});
-				SDL_BlitSurface(hash_txt, NULL, version, &(SDL_Rect){x,48});
-				SDL_BlitSurface(firmware_txt, NULL, version, &(SDL_Rect){0,fw_y});
-				SDL_BlitSurface(date_txt, NULL, version, &(SDL_Rect){x,fw_y});
-
-				if (ip) {
-					SDL_BlitSurface(ip_txt, NULL, version, &(SDL_Rect){0,192});
-					SDL_BlitSurface(addr_txt, NULL, version, &(SDL_Rect){x,192});
-					SDL_FreeSurface(ip_txt);
-					SDL_FreeSurface(addr_txt);
-				}
-
-				SDL_FreeSurface(release_txt);
-				SDL_FreeSurface(version_txt);
-				SDL_FreeSurface(commit_txt);
-				SDL_FreeSurface(hash_txt);
-				SDL_FreeSurface(firmware_txt);
-				SDL_FreeSurface(date_txt);
-				SDL_BlitSurface(version, NULL, screen, &(SDL_Rect){(640-version->w)/2,(480-version->h)/2});
-				SDL_FreeSurface(version);
+			if (page==kPageSettings) {
+				Settings_blit(screen, group_width);
+			}
+			else if (page==kPageNetworks) {
+				Networks_blit(screen, group_width);
+			}
+			else if (page==kPagePassword) {
+				Password_blit(screen, group_width);
 			}
 			else {
+				blitTitle(screen, stack->count>1 ? top->name : "Systems", group_width);
 				if (total>0) {
 					int selected_row = top->selected - top->start;
 					for (int i=top->start,j=0; i<top->end; i++,j++) {
 						Entry* entry = top->entries->items[i];
-						int available_width = getListWidth(top, j, group_width);
+						int available_width = getListWidth(top);
 						GFX_blitMenu(screen, entry->name, entry->path, entry->unique, j, selected_row, available_width);
 					}
 					if (top->has_covers) Cover_blit(screen, top->entries->items[top->selected]);
@@ -1971,15 +2585,40 @@ int main (int argc, char *argv[]) {
 				}
 			}
 
-			if (can_resume && !show_version) {
+			if (page==kPagePassword) {
+				GFX_blitButtonGroup(screen, (char*[]){ "SELECT",key_layer_names[(key_layer+1)%kKeyLayerCount], NULL }, 0);
+			}
+			else if (can_resume && page==kPageGames) {
 				GFX_blitButtonGroup(screen, (char*[]){ HINT_RESUME,"RESUME", NULL }, 0);
 			}
 			else {
-				GFX_blitButtonGroup(screen, (char*[]){ HINT_SLEEP,"SLEEP", NULL }, 0);
+				GFX_blitButtonGroup(screen, (char*[]){ HINT_SLEEP,GetPowerButton() ? "POWER OFF" : "SLEEP", NULL }, 0);
 			}
 
-			if (show_version) {
-				GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
+			if (page==kPageSettings) {
+				if (settings_selected==kSettingWifi || settings_selected==kSettingPowerButton) {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","CHANGE", NULL }, 1);
+				}
+				else if (settings_selected==kSettingNetwork && isWifiOn()) {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
+				}
+				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume) {
+					GFX_blitButtonGroup(screen, (char*[]){ "LEFT/RIGHT","CHANGE", NULL }, 1); // no room for B next to POWER OFF
+				}
+				else {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
+				}
+			}
+			else if (page==kPageNetworks) {
+				if (network_count>0 && wifi_status!=1 && !exactMatch(networks[network_selected].ssid, wifi_ssid)) {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","CONNECT", NULL }, 1);
+				}
+				else {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
+				}
+			}
+			else if (page==kPagePassword) {
+				GFX_blitButtonGroup(screen, (char*[]){ "B",password[0] ? "DELETE" : "BACK", "START","OK", NULL }, 1);
 			}
 			else if (total==0) {
 				if (stack->count>1) {
@@ -1995,10 +2634,10 @@ int main (int argc, char *argv[]) {
 		}
 
 		// scroll long names
-		if (total>0) {
+		if (total>0 && page==kPageGames) {
 			int selected_row = top->selected - top->start;
 			Entry* entry = top->entries->items[top->selected];
-			int available_width = getListWidth(top, selected_row, group_width);
+			int available_width = getListWidth(top);
 			if (GFX_scrollMenu(screen, entry->name, entry->path, entry->unique, selected_row, top->selected, was_dirty, dirty, available_width)) dirty = 1;
 		}
 
@@ -2016,6 +2655,7 @@ int main (int argc, char *argv[]) {
 	SDL_Flip(screen);
 
 	Menu_quit();
+	Settings_quit();
 	Cover_quit();
 	GFX_quit();
 

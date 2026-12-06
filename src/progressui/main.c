@@ -66,10 +66,10 @@ int main (int argc, char *argv[]) {
 		
 		SDL_FillRect(screen, NULL, 0);
 		if (progress>-1) {
-			SDL_BlitSurface(progress_bar_empty, NULL, screen, &(SDL_Rect){120,236});
-			SDL_BlitSurface(progress_bar_full, &(SDL_Rect){0,0,progress*4,8}, screen, &(SDL_Rect){120,236});
+			SDL_BlitSurface(progress_bar_empty, NULL, screen, &(SDL_Rect){170,237});
+			SDL_BlitSurface(progress_bar_full, &(SDL_Rect){0,0,progress*3,6}, screen, &(SDL_Rect){170,237});
 		}
-		GFX_blitBodyCopy(screen, msg, 0,80, Screen.width,Screen.height-80);
+		GFX_blitBodyCopy(screen, msg, 0,60, Screen.width,Screen.height-60);
 		SDL_Flip(screen);
 	}
 	

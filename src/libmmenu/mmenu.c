@@ -131,7 +131,7 @@ void ShowWarning(void) {
 	
 	SDL_Surface* okay = GFX_loadImage("okay.png");
 	SDL_BlitSurface(okay, NULL, screen, NULL);
-	GFX_blitBodyCopy(screen, "This pak does not support\nsave states, auto-power off\nor quicksave and resume.", 0,0,screen->w,406);
+	GFX_blitBodyCopy(screen, "This pak does not support\nsave states, auto-power off\nor quicksave and resume.", 0,0,screen->w,426);
 	SDL_Flip(screen);
 
 	SDL_Event event;
@@ -455,6 +455,9 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		else powerOff();
 	}
 	
+	// the power button powers off when set so in the settings
+	if (requested_state==kRequestSleep && GetPowerButton() && !disable_poweroff) requested_state = kRequestPowerOff;
+	
 	if (requested_state!=kRequestMenu) { // sleep or poweroff
 		if (disable_poweroff && requested_state==kRequestPowerOff) return kStatusContinue;
 		SystemRequest(requested_state);
@@ -618,7 +621,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			charge_start = now;
 		}
 
-		if (!disable_poweroff && power_start && now-power_start>=1000) {
+		if (!disable_poweroff && ((power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton()))) {
 			SystemRequest(kRequestPowerOff);
 			status = kStatusPowerOff;
 			quit = 1;
@@ -782,7 +785,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 				GFX_blitButtonGroup(screen, (char*[]){ "Y","DELETE", NULL }, 0);
 			}
 			else {
-				GFX_blitButtonGroup(screen, (char*[]){ HINT_SLEEP,"SLEEP", NULL }, 0);
+				GFX_blitButtonGroup(screen, (char*[]){ HINT_SLEEP,GetPowerButton() && !disable_poweroff ? "POWER OFF" : "SLEEP", NULL }, 0);
 			}
 			// TODO: change ACT to OKAY?
 			GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","ACT", NULL }, 1);

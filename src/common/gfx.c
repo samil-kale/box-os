@@ -23,7 +23,7 @@ static SDL_Color dark_text = {DARK_TEXT_TRIAD};
 static SDL_Color disabled = {DISABLED_TRIAD};
 
 // the pills at the screen edges
-static SDL_Surface* pill_white;
+static SDL_Surface* pill_menu;
 static SDL_Surface* pill_dark_gray;
 static SDL_Surface* pill_button;
 static SDL_Surface* bar_white;
@@ -54,7 +54,7 @@ void GFX_init(void) {
 	bg_black = GFX_loadImage("bg-black.png");
 	bg_dark_gray = GFX_loadImage("bg-dark-gray.png");
 
-	pill_white = GFX_loadImage("pill-white.png");
+	pill_menu = GFX_loadImage("pill-menu.png");
 	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
 	pill_button = GFX_loadImage("pill-button.png");
 	bar_white = GFX_loadImage("bar-white.png");
@@ -92,7 +92,7 @@ void GFX_quit(void) {
 	SDL_FreeSurface(bg_black);
 	SDL_FreeSurface(bg_dark_gray);
 	
-	SDL_FreeSurface(pill_white);
+	SDL_FreeSurface(pill_menu);
 	SDL_FreeSurface(pill_dark_gray);
 	SDL_FreeSurface(pill_button);
 	SDL_FreeSurface(bar_white);
@@ -189,7 +189,7 @@ int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right) {
 static void blitHardwareBattery(SDL_Surface* surface, int x, int y) {
 	if (isCharging()) {
 		SDL_BlitSurface(hw_battery, NULL, surface, &(SDL_Rect){x,y});
-		SDL_BlitSurface(hw_battery_bolt, NULL, surface, &(SDL_Rect){x+6,y+4});
+		SDL_BlitSurface(hw_battery_bolt, NULL, surface, &(SDL_Rect){x+4,y+3});
 		return;
 	}
 
@@ -202,7 +202,7 @@ static void blitHardwareBattery(SDL_Surface* surface, int x, int y) {
 	int w = fill->w * charge / 100;
 	if (w<=0) return;
 	int ox = fill->w - w;
-	SDL_BlitSurface(fill, &(SDL_Rect){ox,0,w,fill->h}, surface, &(SDL_Rect){x+6+ox,y+4});
+	SDL_BlitSurface(fill, &(SDL_Rect){ox,0,w,fill->h}, surface, &(SDL_Rect){x+4+ox,y+3});
 }
 int GFX_blitHardwareGroup(SDL_Surface* surface) {
 	int wifi_state = getWifiState();
@@ -260,7 +260,8 @@ static void trimSortingMeta(char** str) { // eg. `001) `
 void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row, int available_width) {
 	int max_width = available_width - (2 * Screen.main.list.ox);
 	int x = Screen.main.list.x + Screen.main.list.ox;
-	int y = Screen.main.list.y + (row * Screen.main.list.row_height);
+	int y = Screen.main.list.y + (row * Screen.main.list.line_height);
+	int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
 	SDL_Surface* text;
 	if (row==selected_row) {
 		char* display_name = unique ? unique : name;
@@ -268,7 +269,7 @@ void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, in
 
 		text = TTF_RenderUTF8_Blended(font_l, display_name, black);
 		int text_width = text->w<max_width ? text->w : max_width;
-		GFX_blitPillShape(surface, pill_white, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, y, text_width + (2 * Screen.main.list.ox));
+		GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, pill_y, text_width + (2 * Screen.main.list.ox));
 		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){x,y+Screen.main.list.oy});
 		SDL_FreeSurface(text);
 	}
@@ -304,7 +305,8 @@ int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, i
 	scroll_ox += 1;
 	
 	int max_width = available_width - (2 * Screen.main.list.ox);
-	int y = Screen.main.list.y + (row * Screen.main.list.row_height);
+	int y = Screen.main.list.y + (row * Screen.main.list.line_height);
+	int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
 	SDL_Surface* text;
 	
 	char* display_name = unique ? unique : name;
@@ -326,8 +328,8 @@ int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, i
 	}
 	
 	// pill, its round ends need a clean background
-	SDL_FillRect(surface, &(SDL_Rect){Screen.main.list.x,y,available_width,Screen.main.list.row_height}, 0);
-	GFX_blitPillShape(surface, pill_white, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, y, available_width);
+	SDL_FillRect(surface, &(SDL_Rect){Screen.main.list.x,pill_y,available_width,Screen.main.list.row_height}, 0);
+	GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, pill_y, available_width);
 	
 	SDL_BlitSurface(text, &(SDL_Rect){scroll_ox,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.x+Screen.main.list.ox,y+Screen.main.list.oy});
 	SDL_FreeSurface(text);
@@ -395,11 +397,11 @@ void GFX_blitBodyCopy(SDL_Surface* surface, char* str, int ox, int oy, int width
 // this function is completely asinine, wtf was I thinking
 // TODO: this needs serious refactoring...I mean, yikes!
 int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int width, int color) {
-	// size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray, no multiline
+	// size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray,2:black,3:gray, no multiline
 	SDL_Surface* text;
 	
 	TTF_Font* font = size==0?font_s:(size==1?font_m:font_l);
-	text =TTF_RenderUTF8_Blended(font, str, color==-1?disabled:(color?dark_gray:white));
+	text =TTF_RenderUTF8_Blended(font, str, color==-1?disabled:(color==1?dark_gray:(color==2?black:(color==3?gray:white))));
 	int w = text->w;
 	
 	if (width>0) x += (width - w) / 2;
@@ -414,5 +416,5 @@ int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int wi
 
 SDL_Surface* GFX_getText(char* text, int size, int color) {
 	TTF_Font* font = size==0?font_s:(size==1?font_m:font_l);
-	return TTF_RenderUTF8_Blended(font, text, color?dark_text:white);
+	return TTF_RenderUTF8_Blended(font, text, color==1?dark_text:(color==2?black:(color==3?gray:white)));
 }

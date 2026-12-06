@@ -23,7 +23,8 @@ typedef struct Settings {
 	int brightness;
 	int unused1;
 	int speaker;
-	int unused[4]; // for future use
+	int power_button; // 0:sleep,1:power off, not unused1: MinUI kept the headphones volume there
+	int unused[3]; // for future use
 } Settings;
 static Settings DefaultSettings = {
 	.version = 1,
@@ -117,6 +118,14 @@ void SetVolume(int value) {
 	int raw = -60 + value * 3;
 	SetRawVolume(raw);
 	settings->speaker = value;
+	SaveSettings();
+}
+
+int GetPowerButton(void) { // 0:sleep,1:power off
+	return settings->power_button;
+}
+void SetPowerButton(int value) {
+	settings->power_button = value;
 	SaveSettings();
 }
 

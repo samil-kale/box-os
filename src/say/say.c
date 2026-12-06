@@ -11,7 +11,7 @@
 #define WHITE_TRIAD 0xff,0xff,0xff
 #define kTextBoxMaxRows 8
 #define kTextLineLength 256
-#define kLineHeight 48
+#define kLineHeight 36
 
 #define kMiniUIFont "/mnt/SDCARD/.system/res/BPreplayBold-unhinted.otf"
 #define kStockFont "/customer/app/BPreplayBold.otf"
@@ -60,7 +60,7 @@ int main(int argc , char* argv[]) {
 	char* fb0_map = (char*)mmap(0, map_size, PROT_READ | PROT_WRITE, MAP_SHARED, fb0_fd, 0);
 
 	TTF_Init();
-	TTF_Font* font = TTF_OpenFont(path, 32);
+	TTF_Font* font = TTF_OpenFont(path, 24);
 	
 	int width = 640;
 	int height = 480;

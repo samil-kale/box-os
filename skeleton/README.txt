@@ -5,7 +5,9 @@ MiniUI Source: https://github.com/shauninman/MiniUI
 ----------------------------------------
 Features
 
-- No settings or configuration
+- Just a few settings behind MENU:
+  WiFi, brightness, volume and
+  the power button
 - Simple launcher, simple SD card
 - Automatically hides extension 
   and region/version cruft in 
@@ -14,7 +16,8 @@ Features
   quick access to save states, disc
   changing, and emulator options
 - Automatically sleeps after 30 seconds 
-  or press POWER to sleep (and wake)
+  or press POWER to sleep (and wake),
+  or to power off if set in the settings
 - Automatically powers off while asleep
   after two minutes or hold POWER for
   one second
@@ -41,6 +44,9 @@ To install an update copy just the "miyoo354" folder to the root of your SD card
 
 ----------------------------------------
 Shortcuts
+
+Settings:
+MENU
 
 Increase brightness:
 MENU + Volume Up

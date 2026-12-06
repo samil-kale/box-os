@@ -14,6 +14,9 @@ void SetMute(int mute); // 0-1
 void SetBrightness(int value); // 0-10
 void SetVolume(int value); // 0-20
 
+int GetPowerButton(void);
+void SetPowerButton(int value); // 0:sleep,1:power off
+
 int GetJack(void);
 void SetJack(int value); // 0-1
 

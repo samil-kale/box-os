@@ -13,7 +13,6 @@ endif
 ###########################################################
 
 BUILD_ARCH!=uname -m
-BUILD_HASH!=git rev-parse --short HEAD
 BUILD_TIME!=date "+%Y-%m-%d %H:%M:%S %Z"
 BUILD_GCC:=$(shell $(CROSS_COMPILE)gcc -dumpfullversion -dumpversion)
 
@@ -58,7 +57,6 @@ core: lib
 	cd ./src/confirm && make
 	cd ./src/say && make
 	cd ./src/blank && make
-	cd ./src/keyboard && make
 	cd ./src/oss && make
 
 emu:
@@ -95,7 +93,6 @@ payload:
 	cp ./src/confirm/confirm ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/.system/bin/
 	cp ./src/blank/blank ./build/PAYLOAD/.system/bin/
-	cp ./src/keyboard/keyboard ./build/PAYLOAD/.system/bin/
 	cp ./src/oss/oss ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/miyoo354/app/
 	cp ./src/blank/blank ./build/PAYLOAD/miyoo354/app/
@@ -134,7 +131,7 @@ bundle:
 	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libstdc++.so.6 ./build/PAYLOAD/.system/lib/
 
 zip:
-	cd ./build/PAYLOAD/.system/paks/MiniUI.pak && echo "$(RELEASE_NAME)\n$(BUILD_HASH)" > version.txt
+	cd ./build/PAYLOAD/.system/paks/MiniUI.pak && echo "$(RELEASE_NAME)" > version.txt
 	cp ./commits.txt ./build/PAYLOAD/.system/paks/MiniUI.pak
 	cd ./build/PAYLOAD && zip -r MiniUI.zip .system .tmp_update
 	mv ./build/PAYLOAD/MiniUI.zip ./build/PAYLOAD/miyoo354/app/
@@ -158,7 +155,6 @@ clean:
 	cd ./src/confirm && make clean
 	cd ./src/say && make clean
 	cd ./src/blank && make clean
-	cd ./src/keyboard && make clean
 	cd ./src/oss && make clean
 	cd ./third-party/minizip && make clean
 	cd ./third-party/libmamedb && make clean
