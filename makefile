@@ -51,7 +51,6 @@ core: lib
 	cd ./src/batmon && make
 	cd ./src/keymon && make
 	cd ./src/lumon && make
-	cd ./src/progressui && make
 	cd ./src/miniui && make
 	cd ./src/show && make
 	cd ./src/confirm && make
@@ -86,8 +85,6 @@ payload:
 	cp ./src/batmon/batmon ./build/PAYLOAD/.system/bin/
 	cp ./src/keymon/keymon ./build/PAYLOAD/.system/bin/
 	cp ./src/lumon/lumon ./build/PAYLOAD/.system/bin/
-	cp ./src/progressui/progressui ./build/PAYLOAD/.system/bin/
-	cp ./src/progressui/progress.sh ./build/PAYLOAD/.system/bin/progress
 	cp ./src/miniui/MiniUI ./build/PAYLOAD/.system/paks/MiniUI.pak/
 	cp ./src/show/show ./build/PAYLOAD/.system/bin/
 	cp ./src/confirm/confirm ./build/PAYLOAD/.system/bin/
@@ -136,7 +133,7 @@ zip:
 	cd ./build/PAYLOAD && zip -r MiniUI.zip .system .tmp_update
 	mv ./build/PAYLOAD/MiniUI.zip ./build/PAYLOAD/miyoo354/app/
 	cd ./build/PAYLOAD && zip -r ../../releases/$(RELEASE_NAME)-base.zip Bios Roms Saves miyoo354 README.txt
-	cd ./build/EXTRAS && zip -r ../../releases/$(RELEASE_NAME)-extras.zip Bios Emus Roms Saves Tools README.txt
+	cd ./build/EXTRAS && zip -r ../../releases/$(RELEASE_NAME)-extras.zip Bios Emus Roms Saves README.txt
 	echo "$(RELEASE_NAME)" > ./build/latest.txt
 
 rezip: payload $(BUNDLE_LIBS) zip
@@ -149,7 +146,6 @@ clean:
 	cd ./src/batmon && make clean
 	cd ./src/keymon && make clean
 	cd ./src/lumon && make clean
-	cd ./src/progressui && make clean
 	cd ./src/miniui && make clean
 	cd ./src/show && make clean
 	cd ./src/confirm && make clean

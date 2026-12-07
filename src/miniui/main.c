@@ -422,7 +422,6 @@ static Array* favorites; //FavoriteArray
 
 static int can_fav = 0;
 static int can_unfav = 0;
-static int is_simple = 0;
 static int quit = 0;
 static int can_resume = 0;
 static int should_resume = 0; // set to 1 on kButtonResume but only if can_resume==1
@@ -829,10 +828,6 @@ static Array* getRoot(void) {
 		Array_push(root, entries->items[i]);
 	}
 	Array_free(entries); // root now owns entries' entries
-
-	char tools_path[256];
-	snprintf(tools_path, sizeof(tools_path), "%s/Tools", Paths.rootDir);
-	if (!is_simple && exists(tools_path)) Array_push(root, Entry_new(tools_path, kEntryDir));
 
 	return root;
 }
@@ -2155,9 +2150,7 @@ static void Password_blit(SDL_Surface* surface, int group_width) {
 
 int main (int argc, char *argv[]) {
 	if (autoResume()) return 0; // nothing to do
-	
-	is_simple = exists(kEnableSimpleModePath);
-	
+
 	dump("MiniUI");
 	
 	putenv("SDL_HIDE_BATTERY=1");
@@ -2337,7 +2330,7 @@ int main (int argc, char *argv[]) {
 			}
 		}
 		else {
-			if (!is_simple && Input_justReleased(kButtonMenu) && show_setting == 0) {
+			if (Input_justReleased(kButtonMenu) && show_setting == 0) {
 				page = kPageSettings;
 				settings_selected = 0;
 				settings_start = 0;

@@ -29,8 +29,6 @@ lumon
 !lumon/
 MiniUI
 !MiniUI/
-progressui
-!progressui/
 show
 !show/
 confirm

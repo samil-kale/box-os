@@ -44,12 +44,7 @@ on)
 	ln -sf /dev/null /tmp/udhcpc.log
 	udhcpc -i wlan0 -s /etc/init.d/udhcpc.script > /dev/null 2>&1 &
 
-	# Telnet
-	if [ -f "$USERDATA_PATH/.wifi/telnet_on.txt" ] && [ -f "$TOOLS_PATH/Telnet.pak/launch.sh" ]; then
-		(cd / && telnetd -l sh)
-	else
-		killall telnetd > /dev/null 2>&1 &
-	fi
+	killall telnetd > /dev/null 2>&1 &
 
 	update_ftp
 	update_ntp

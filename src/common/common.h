@@ -98,7 +98,6 @@ typedef struct UnionPaths {
 #define kResumeSlotPath "/tmp/mmenu_slot.txt"
 #define kAutoResumePath "/mnt/SDCARD/.userdata/.miniui/auto_resume.txt"
 #define kAutoResumeSlot "9"
-#define kEnableSimpleModePath "/mnt/SDCARD/.userdata/enable-simple-mode"
 #define kCoverDir "imgs" // cover art next to the roms, hidden in the lists
 
 // NOTE: this was a huge, dumb refactor

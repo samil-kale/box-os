@@ -7,7 +7,7 @@ Adding Paks
 
 A pak is a folder with a pak extension that contains a shell script named launch.sh. 
 
-There are two kinds of paks, emulators and tools. Emulator paks live in the Emus folder. Tool paks live in the Tools folder. Both of those folders live at the root of your SD card. If you're adding paks created by someone else (sharing is caring) just copy each pak into the corresponding folder. That's usually it but they may have additional steps (eg. additions to the Roms or Bios folders). Check for a readme or ask the original author if you're unsure.
+Emulator paks live in the Emus folder at the root of your SD card. If you're adding paks created by someone else (sharing is caring) just copy each pak into that folder. That's usually it but they may have additional steps (eg. additions to the Roms or Bios folders). Check for a readme or ask the original author if you're unsure.
 
 ----------------------------------------
 Creating an emulator pak
@@ -29,10 +29,3 @@ You'll need to BYOB for these emulator paks included in this zip file.
   PCE: syscard3.pce
   PKM: bios.min
   SGB: sgb_bios.bin
- 
-----------------------------------------
-Creating a tool pak
-
-Tool paks can run a GUI program, setup a daemon, or just script a quick action before exiting. See the Telnet pak for an example but usually a tool pak will change to the current directory, set any necessary environmental variables, and then launch a binary relative to the folder. 
-
-tiny-ui comes with a couple of binaries to simplify providing feedback to users: show, blank, say, and confirm. (If you need to perform a longer action with discrete steps there is also the more advanced progressui.) Check out the Example pak for...um, an example of how those work.
