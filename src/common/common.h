@@ -13,7 +13,6 @@
 
 #define HINT_SLEEP "POWER"
 #define HINT_RESUME "X"
-#define HINT_FAV "Y"
 
 #define SDLK_UNDEFINED -1
 
@@ -77,7 +76,6 @@ typedef enum ButtonIndex {
 #define kButtonSleep kButtonPower
 #define kButtonResume kButtonX
 #define kButtonAltEmu kButtonY // TODO: Select+A
-#define kButtonFav kButtonY
 
 typedef struct UnionPaths {
 	char rootDir[256];
@@ -270,7 +268,6 @@ void GFX_ready(void);
 void GFX_quit(void);
 void GFX_clear(void);
 SDL_Surface* GFX_loadImage(char* path); // only meant for system images, not arbitrary images like save state previews!
-int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y);
 void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width); // circle: the round ends, color_rgb: its color
 int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right); // pairs: button,hint,...,NULL, returns the width
 int GFX_blitHardwareGroup(SDL_Surface* surface); // wifi and battery, returns the width

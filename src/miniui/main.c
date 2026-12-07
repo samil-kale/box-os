@@ -117,8 +117,8 @@ static char* getFbaName(char* display_name) {
 	return display_name;
 }
 
-// TODO: FIX FAVORITE LOGIC !
-static int readyFavoritePath2(char* rom_path, int type);
+#define kFavoriteStar " \xE2\x98\x85" // after the name of a favorite
+static int isFavorite(char* rom_path, int type);
 static Entry* Entry_new(char* path, int type) {
 	char display_name[256];
 	getDisplayName(path, display_name);
@@ -126,13 +126,13 @@ static Entry* Entry_new(char* path, int type) {
 	else if (isFbaDir(path)) getFbaName(display_name);
 	Entry* self = malloc(sizeof(Entry));
 	self->path = strdup(path);
-	self->name = (char*)malloc(strlen(display_name)+5);
+	self->name = (char*)malloc(strlen(display_name)+strlen(kFavoriteStar)+1);
 	strcpy(self->name, display_name);
 	self->unique = NULL;
 	self->type = type;
 	self->alpha = 0;
-	if (readyFavoritePath2(path, type) != -1) {
-		strcat(self->name, " \xE2\x98\x85");
+	if (isFavorite(path, type)) {
+		strcat(self->name, kFavoriteStar);
 	}
 	return self;
 }
@@ -203,15 +203,7 @@ static int getIndexChar(char* str) {
 static void getUniqueName(Entry* entry, char* out_name) {
 	char emu_tag[256];
 	getEmuName(entry->path, emu_tag);
-	
-	char *tmp;
-	strcpy(out_name, entry->name);
-	tmp = out_name + strlen(out_name);
-	strcpy(tmp, " (");
-	tmp = out_name + strlen(out_name);
-	strcpy(tmp, emu_tag);
-	tmp = out_name + strlen(out_name);
-	strcpy(tmp, ")");
+	snprintf(out_name, 256, "%s (%s)", entry->name, emu_tag);
 }
 
 static void Directory_index(Directory* self) {
@@ -245,7 +237,7 @@ static void Directory_index(Directory* self) {
 
 		if (!skip_index) {
 			int a = getIndexChar(entry->name);
-			if (a!=alpha) {
+			if (a!=alpha && self->alphas->count<kIntArrayMax) { // names past z, eg. accented ones, can start a 28th group
 				index = self->alphas->count;
 				IntArray_push(self->alphas, i);
 				alpha = a;
@@ -466,21 +458,6 @@ static void addRecent(char* path) {
 	saveRecents();
 }
 
-static int favHasM3u(char* rom_path, char* m3u_path) {
-	char* tmp;
-
-	strcpy(m3u_path, rom_path);
-	char dir_name[256];
-	tmp = strrchr(m3u_path, '/');
-	strcpy(dir_name, tmp);
-
-	char buffer[256];
-	snprintf(buffer, sizeof(buffer), "%s%s%s", m3u_path, dir_name, ".m3u");
-	strcpy(m3u_path, buffer);
-
-	return exists(m3u_path);
-}
-
 #define kMaxFavorites 63 // a multiple of all menu rows
 static void saveFavorites(void) {
 	FILE* file = fopen(Paths.favPath, "w");
@@ -492,41 +469,6 @@ static void saveFavorites(void) {
 		}
 		fclose(file);
 	}
-}
-
-static int editFavorite(char* path) {
-	char sd_path[256];
-	strcpy(sd_path, path);
-	
-	char m3u_path[256];
-	int has_m3u = favHasM3u(sd_path, m3u_path);
-	
-	char str[12];
-	snprintf(str, sizeof(str), "%d", has_m3u);
-	
-	char favorite_path[256];
-	strcpy(favorite_path, has_m3u ? m3u_path : sd_path);
-	
-	if (prefixMatch(Paths.rootDir, favorite_path)){
-		memmove(favorite_path, favorite_path+11, strlen(favorite_path) - 10);
-	}
-
-	int added = 0;
-	int id = FavoriteArray_indexOf(favorites, favorite_path);
-	if (id==-1 && favorites->count<kMaxFavorites) { // add
-		Array_push(favorites, Favorite_new(favorite_path));
-		added = 1;
-	}
-	else if (id>=0) { // bump to bottom and pop
-		for (int i=id; i<favorites->count-1; i++) {
-			void* tmp = favorites->items[i+1];
-			favorites->items[i+1] = favorites->items[i];
-			favorites->items[i] = tmp;
-		}
-		Favorite_free(Array_pop(favorites));
-	}
-	saveFavorites();
-	return added;
 }
 
 static int hasEmu(char* emu_name) {
@@ -650,25 +592,7 @@ static int hasRecents(void) {
 static int hasFavorites(void) {
 	int has = 0;
 	
-	Array* parent_paths = Array_new();
-	if (exists(kChangeDiscPath)) {
-		char sd_path[256];
-		getFile(kChangeDiscPath, sd_path, 256);
-		if (exists(sd_path)) {
-			char* disc_path = sd_path + strlen(Paths.rootDir); // makes path platform agnostic
-			Favorite* favorite = Favorite_new(disc_path);
-			if (favorite->available) has += 1;
-			Array_push(favorites, favorite);
-		
-			char parent_path[256];
-			strcpy(parent_path, disc_path);
-			char* tmp = strrchr(parent_path, '/') + 1;
-			tmp[0] = '\0';
-			Array_push(parent_paths, strdup(parent_path));
-		}
-		unlink(kChangeDiscPath);
-	}
-	
+	Array* parent_paths = Array_new(); // kChangeDiscPath is already gone, hasRecents() took it
 	FILE* file = fopen(Paths.favPath, "r"); // newest at top
 	if (file) {
 		char line[256];
@@ -721,6 +645,7 @@ static int hasCollections(void) {
 	if (!exists(Paths.collectionsDir)) return has;
 	
 	DIR *dh = opendir(Paths.collectionsDir);
+	if (!dh) return has; // eg. a file named Collections
 	struct dirent *dp;
 	while((dp = readdir(dh)) != NULL) {
 		if (hide(dp->d_name)) continue;
@@ -1068,120 +993,88 @@ static char* escapeSingleQuotes(char* str) {
 
 ///////////////////////////////////////
 
-static void readyResumePath(char* rom_path, int type) {
-	char* tmp;
-	can_resume = 0;
-	char path[256];
-	strcpy(path, rom_path);
-	
-	if (!prefixMatch(Paths.romsDir, path)) return;
-	
+// the file a game's resume state and favorite belong to: its cue or m3u when it has one, returns 0 outside of the roms
+static int getGamePath(char* rom_path, int type, char* game_path) {
+	if (!prefixMatch(Paths.romsDir, rom_path)) return 0;
+	strcpy(game_path, rom_path);
+
 	char auto_path[256];
 	if (type==kEntryDir) {
-		if (!hasCue(path, auto_path)) { // no cue?
-			tmp = strrchr(auto_path, '.') + 1; // extension
+		if (!hasCue(game_path, auto_path)) { // no cue?
+			char* tmp = strrchr(auto_path, '.') + 1; // extension
 			strcpy(tmp, "m3u"); // replace with m3u
-			if (!exists(auto_path)) return; // no m3u
+			if (!exists(auto_path)) return 0; // no m3u
 		}
-		strcpy(path, auto_path); // cue or m3u if one exists
+		strcpy(game_path, auto_path); // cue or m3u if one exists
 	}
-	
-	if (!suffixMatch(".m3u", path)) {
+
+	if (!suffixMatch(".m3u", game_path)) {
 		char m3u_path[256];
-		if (hasM3u(path, m3u_path)) {
+		if (hasM3u(game_path, m3u_path)) {
 			// change path to m3u path
-			strcpy(path, m3u_path);
+			strcpy(game_path, m3u_path);
 		}
 	}
-	
+	return 1;
+}
+
+static void readyResumePath(char* rom_path, int type) {
+	can_resume = 0;
+	char path[256];
+	if (!getGamePath(rom_path, type, path)) return;
+
 	char emu_name[256];
 	getEmuName(path, emu_name);
-	
-	char rom_file[256];
-	tmp = strrchr(path, '/') + 1;
-	strcpy(rom_file, tmp);
-	
+
+	char* rom_file = strrchr(path, '/') + 1;
 	snprintf(slot_path, sizeof(slot_path), "%s/.mmenu/%s/%s.txt", Paths.userdataDir, emu_name, rom_file); // /.userdata/.mmenu/<EMU>/<romname>.ext.txt
-	
+
 	can_resume = exists(slot_path);
 }
 static void readyResume(Entry* entry) {
 	readyResumePath(entry->path, entry->type);
 }
 
-static int readyFavoritePath2(char* rom_path, int type) {
-	char* tmp;
-	can_fav = 0;
-	can_unfav = 0;
+static int getFavoritePath(char* rom_path, int type, char* favorite_path) { // without Paths.rootDir, like in Paths.favPath, returns 0 when it can't be one
 	char path[256];
-	strcpy(path, rom_path);
-
-	if (!prefixMatch(Paths.romsDir, path)) return -1;
-
-	char auto_path[256];
-	if (type==kEntryDir) {
-		if (!hasCue(path, auto_path)) { // no cue?
-			tmp = strrchr(auto_path, '.') + 1; // extension
-			strcpy(tmp, "m3u"); // replace with m3u
-			if (!exists(auto_path)) return -1; // no m3u
-		}
-		strcpy(path, auto_path); // cue or m3u if one exists
-	}
-
-	if (!suffixMatch(".m3u", path)) {
-		char m3u_path[256];
-		if (hasM3u(path, m3u_path)) {
-			// change path to m3u path
-			strcpy(path, m3u_path);
-		}
-	}
-	//get rid of /mnt/SDCARD, is okay because of prefix match up top
-	memmove(path, path+11, strlen(path) - 10);
-
-	return FavoriteArray_indexOf(favorites, path);
+	if (!getGamePath(rom_path, type, path)) return 0;
+	strcpy(favorite_path, path + strlen(Paths.rootDir));
+	return 1;
 }
-
-static void readyFavoritePath(char* rom_path, int type) {
-	char* tmp;
-	can_fav = 0;
-	can_unfav = 0;
-	char path[256];
-	strcpy(path, rom_path);
-	
-	if (!prefixMatch(Paths.romsDir, path)) return;
-	
-	char auto_path[256];
-	if (type==kEntryDir) {
-		if (!hasCue(path, auto_path)) { // no cue?
-			tmp = strrchr(auto_path, '.') + 1; // extension
-			strcpy(tmp, "m3u"); // replace with m3u
-			if (!exists(auto_path)) return; // no m3u
-		}
-		strcpy(path, auto_path); // cue or m3u if one exists
-	}
-	
-	if (!suffixMatch(".m3u", path)) {
-		char m3u_path[256];
-		if (hasM3u(path, m3u_path)) {
-			// change path to m3u path
-			strcpy(path, m3u_path);
-		}
-	}
-	//get rid of /mnt/SDCARD, is okay because of prefix match up top
-	memmove(path, path+11, strlen(path) - 10);
-	
-	int id = FavoriteArray_indexOf(favorites, path);
-	if (id==-1) {
-		can_fav = 1;
-		can_unfav = 0;
-	}
-	else if (id>=0) {
-		can_fav = 0;
-		can_unfav = 1;
-	}
+static int isFavorite(char* rom_path, int type) {
+	char favorite_path[256];
+	return favorites->count>0 && getFavoritePath(rom_path, type, favorite_path) && FavoriteArray_indexOf(favorites, favorite_path)!=-1;
 }
 static void readyFavorite(Entry* entry) {
-	readyFavoritePath(entry->path, entry->type);
+	can_fav = 0;
+	can_unfav = 0;
+	char favorite_path[256];
+	if (!getFavoritePath(entry->path, entry->type, favorite_path)) return;
+
+	int is_favorite = FavoriteArray_indexOf(favorites, favorite_path)!=-1;
+	can_fav = !is_favorite;
+	can_unfav = is_favorite;
+}
+static int editFavorite(Entry* entry) { // adds or removes it, returns 1 when added
+	char favorite_path[256];
+	if (!getFavoritePath(entry->path, entry->type, favorite_path)) return 0;
+
+	int added = 0;
+	int id = FavoriteArray_indexOf(favorites, favorite_path);
+	if (id==-1 && favorites->count<kMaxFavorites) { // add
+		Array_push(favorites, Favorite_new(favorite_path));
+		added = 1;
+	}
+	else if (id>=0) { // bump to bottom and pop
+		for (int i=id; i<favorites->count-1; i++) {
+			void* tmp = favorites->items[i+1];
+			favorites->items[i+1] = favorites->items[i];
+			favorites->items[i] = tmp;
+		}
+		Favorite_free(Array_pop(favorites));
+	}
+	saveFavorites();
+	return added;
 }
 
 static void saveLast(char* path);
@@ -1384,16 +1277,16 @@ static void loadLast(void) { // call after loading root directory
 	strcpy(full_path, last_path);
 	
 	char* tmp;
-	char filename[256];
+	char filename[256] = "";
 	tmp = strrchr(last_path, '/');
 	if (tmp) strcpy(filename, tmp);
 	
 	Array* last = Array_new();
 	while (!exactMatch(last_path, Paths.rootDir)) {
-		Array_push(last, strdup(last_path));
-		
 		char* slash = strrchr(last_path, '/');
-		last_path[(slash-last_path)] = '\0';
+		if (!slash) break; // not below Paths.rootDir, eg. an empty file
+		Array_push(last, strdup(last_path));
+		slash[0] = '\0';
 	}
 	
 	while (last->count>0) {
@@ -2392,7 +2285,7 @@ int main (int argc, char *argv[]) {
 				}
 			}
 			
-			if (!Input_isPressed(kButtonStart) && !Input_isPressed(kButtonSelect)) { 
+			if (total>0 && !Input_isPressed(kButtonStart) && !Input_isPressed(kButtonSelect)) { // an empty folder has no entry to jump from
 				if (Input_justRepeated(kButtonL)) { // previous alpha
 					Entry* entry = top->entries->items[selected];
 					int i = entry->alpha-1;
@@ -2433,48 +2326,23 @@ int main (int argc, char *argv[]) {
 
 			if (total>0 && Input_justReleased(kButtonAltEmu) && ((can_fav && favorites->count<kMaxFavorites) || can_unfav)) {
 				Entry* self = top->entries->items[top->selected];
-				if (editFavorite(self->path))
-					strcat(self->name, " \xE2\x98\x85");
-				else
-					self->name[strlen(self->name)-4] = 0;
+				if (editFavorite(self))
+					strcat(self->name, kFavoriteStar);
+				else if (suffixMatch(kFavoriteStar, self->name))
+					self->name[strlen(self->name)-strlen(kFavoriteStar)] = '\0';
 				dirty = 1;
-				if (prefixMatch(Paths.fauxFavDir,top->path)){
-
-					int selected = 0;
-					int start = selected;
-					int end = 0;
-					if (top && top->entries->count>0) {
-						if (restore_depth==stack->count && top->selected==restore_relative) {
-							selected = restore_selected;
-							start = restore_start;
-							end = restore_end;
-						}
-					}
-
-					top = Directory_new(Paths.fauxFavDir, selected);
-					top->start = start;
-					top->end = end ? end : ((top->entries->count<Screen.main.list.row_count) ? top->entries->count : Screen.main.list.row_count);
-
+				if (exactMatch(Paths.fauxFavDir, top->path)) { // reload it, the removed favorite leaves the list
+					DirectoryArray_pop(stack);
+					top = Directory_new(Paths.fauxFavDir, 0);
+					top->start = 0;
+					top->end = (top->entries->count<Screen.main.list.row_count) ? top->entries->count : Screen.main.list.row_count;
+					Array_push(stack, top);
 					total = top->entries->count;
 
-					if (total>0) {
-						// TODO: Figure out why all the favorite logic is so buggy and inconsistent
-						top->selected = 0;
-
-						//if (preselected<top->entries->count){
-						//	top->selected = preselected;
-						//}
-						//else{
-						//	top->selected = preselected-1;
-						//}
-					}
-					else{
-						GFX_blitBodyCopy(screen, "Empty folder", 0,0,Screen.width,Screen.height);
-					}
-
-					SDL_Flip(screen);
+					can_resume = 0;
+					if (total>0) readyResume(top->entries->items[top->selected]);
 				}
-				readyFavorite(top->entries->items[top->selected]);
+				if (total>0) readyFavorite(top->entries->items[top->selected]);
 			}
 
 			if (total>0 && Input_justReleased(kButtonResume)) {
@@ -2548,6 +2416,7 @@ int main (int argc, char *argv[]) {
 		if (!dirty && now-wifi_start>=kWifiCheckDelay) {
 			if (getWifiState() != wifi_state)
 				dirty = 1;
+			wifi_start = now; // once per second, not every frame
 		}
 
 		#define kNetworksDelay 1000

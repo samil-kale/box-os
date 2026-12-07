@@ -151,6 +151,86 @@ void ShowWarning(void) {
 
 // TODO: look at common data between SaveLoad and ShowMenu and determine which can be determined once and cached
 
+#define kMaxDiscs 9 // Arc the Lad Collection is 7 discs
+
+// reads the m3u named after the folder of the rom, essentially hasM3u() from MiniUI but we use the building blocks as well,
+// base_path gets the folder, rom_file the m3u name to share saves across the discs,
+// returns the number of discs, none when the m3u doesn't list the rom
+static int readM3u(char* rom_path, char* rom_file, char* base_path, char** disc_paths, int* rom_disc) {
+	char* tmp;
+	*rom_disc = -1;
+
+	// construct m3u path based on parent directory
+	char m3u_path[256];
+	strcpy(m3u_path, rom_path);
+	tmp = strrchr(m3u_path, '/') + 1;
+	tmp[0] = '\0';
+
+	// path to parent directory
+	strcpy(base_path, m3u_path);
+
+	tmp = strrchr(m3u_path, '/');
+	tmp[0] = '\0';
+
+	// get parent directory name
+	char dir_name[256];
+	tmp = strrchr(m3u_path, '/');
+	strcpy(dir_name, tmp);
+
+	// dir_name is also our m3u file name
+	tmp = m3u_path + strlen(m3u_path);
+	strcpy(tmp, dir_name);
+
+	// add extension
+	tmp = m3u_path + strlen(m3u_path);
+	strcpy(tmp, ".m3u");
+
+	if (!exists(m3u_path)) return 0;
+
+	// share saves across multi-disc games
+	strcpy(rom_file, dir_name);
+	tmp = rom_file + strlen(rom_file);
+	strcpy(tmp, ".m3u");
+
+	int total_discs = 0;
+	FILE* file = fopen(m3u_path, "r");
+	if (file) {
+		char line[256];
+		while (total_discs<kMaxDiscs && fgets(line,256,file)!=NULL) {
+			int len = strlen(line);
+			if (len>0 && line[len-1]=='\n') {
+				line[len-1] = 0; // trim newline
+				len -= 1;
+				if (len>0 && line[len-1]=='\r') {
+					line[len-1] = 0; // trim Windows newline
+					len -= 1;
+				}
+			}
+			if (len==0) continue; // skip empty lines
+
+			char disc_path[256];
+			snprintf(disc_path, sizeof(disc_path), "%s%s", base_path, line);
+
+			// found a valid disc path
+			if (exists(disc_path)) {
+				disc_paths[total_discs] = strdup(disc_path);
+				// matched our current disc
+				if (exactMatch(disc_path, rom_path)) *rom_disc = total_discs;
+				total_discs += 1;
+			}
+		}
+		fclose(file);
+	}
+
+	if (*rom_disc<0) { // eg. a cue next to an m3u that lists other discs, there's no current disc to save with
+		for (int i=0; i<total_discs; i++) {
+			free(disc_paths[i]);
+		}
+		total_discs = 0;
+	}
+	return total_discs;
+}
+
 static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_Surface* optional_snapshot, MenuRequestState requested_state, AutoSave_t autosave) {
 	int status = kStatusContinue;
 	if (!state_support) return status;
@@ -174,81 +254,11 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 	snprintf(txt_path, sizeof(txt_path), "%s/%s.%d.txt", mmenu_dir, rom_file, slot);
 	
 	// does this game have an m3u?
-	int rom_disc = -1;
-	int disc = rom_disc;
-	int total_discs = 0;
-	char disc_name[16];
-	char* disc_paths[9]; // up to 9 paths, Arc the Lad Collection is 7 discs
-
-	// construct m3u path based on parent directory
-	// essentially hasM3u() from MiniUI but we use the building blocks as well
-	char m3u_path[256];
-	strcpy(m3u_path, rom_path);
-	tmp = strrchr(m3u_path, '/') + 1;
-	tmp[0] = '\0';
-
-	// path to parent directory
 	char base_path[256]; // used below too when status==kItemSave
-	strcpy(base_path, m3u_path);
-
-	tmp = strrchr(m3u_path, '/');
-	tmp[0] = '\0';
-
-	// get parent directory name
-	char dir_name[256];
-	tmp = strrchr(m3u_path, '/');
-	strcpy(dir_name, tmp);
-
-	// dir_name is also our m3u file name
-	tmp = m3u_path + strlen(m3u_path); 
-	strcpy(tmp, dir_name);
-
-	// add extension
-	tmp = m3u_path + strlen(m3u_path);
-	strcpy(tmp, ".m3u");
-	
-	if (exists(m3u_path)) {
-		// share saves across multi-disc games
-		strcpy(rom_file, dir_name);
-		tmp = rom_file + strlen(rom_file);
-		strcpy(tmp, ".m3u");
-		
-		//read m3u file
-		FILE* file = fopen(m3u_path, "r");
-		if (file) {
-			char line[256];
-			while (fgets(line,256,file)!=NULL) {
-				int len = strlen(line);
-				if (len>0 && line[len-1]=='\n') {
-					line[len-1] = 0; // trim newline
-					len -= 1;
-					if (len>0 && line[len-1]=='\r') {
-						line[len-1] = 0; // trim Windows newline
-						len -= 1;
-					}
-				}
-				if (len==0) continue; // skip empty lines
-		
-				char disc_path[256];
-				strcpy(disc_path, base_path);
-				tmp = disc_path + strlen(disc_path);
-				strcpy(tmp, line);
-				
-				// found a valid disc path
-				if (exists(disc_path)) {
-					disc_paths[total_discs] = strdup(disc_path);
-					// matched our current disc
-					if (exactMatch(disc_path, rom_path)) {
-						rom_disc = total_discs;
-						disc = rom_disc;
-						snprintf(disc_name, sizeof(disc_name), "Disc %i", disc+1);
-					}
-					total_discs += 1;
-				}
-			}
-			fclose(file);
-		}
-	}
+	char* disc_paths[kMaxDiscs];
+	int rom_disc;
+	int total_discs = readM3u(rom_path, rom_file, base_path, disc_paths, &rom_disc);
+	int disc = rom_disc;
 	
 	// m3u path may change rom_file
 	snprintf(slot_path, sizeof(slot_path), "%s/%s.txt", mmenu_dir, rom_file);
@@ -267,7 +277,6 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 		if (total_discs) {
 			char* disc_path = disc_paths[disc];
 			putFile(txt_path, disc_path + strlen(base_path));
-			snprintf(thumb_path, sizeof(thumb_path), "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
 		}
 		SDL_SaveBMP_RW(preview, out, 1);
 		SDL_FreeSurface(preview);
@@ -299,9 +308,23 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 	return status;
 }
 
+static void SystemRequest(MenuRequestState request, char* rom_path, AutoSave_t autosave) { // sleep or power off, with a quicksave to resume from
+	autosave();
+	putFile(kAutoResumePath, rom_path + strlen(Paths.rootDir));
+	if (request==kRequestSleep) {
+		fauxSleep();
+		unlink(kAutoResumePath);
+	}
+	else powerOff();
+}
+
 MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface* optional_snapshot, MenuRequestState requested_state, AutoSave_t autosave) {
 	if (requested_state==kRequestSave || requested_state==kRequestLoad) return SaveLoad(rom_path, save_path_template, optional_snapshot, requested_state, autosave);
 	
+	// the power button powers off when set so in the settings
+	if (requested_state==kRequestSleep && GetPowerButton() && !disable_poweroff) requested_state = kRequestPowerOff;
+	if (disable_poweroff && requested_state==kRequestPowerOff) return kStatusContinue; // before anything below needs to be freed
+
 	screen = SDL_GetVideoSurface();
 	
 	GFX_ready();
@@ -327,82 +350,14 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	mkdir(mmenu_dir, 0755);
 
 	// does this game have an m3u?
-	int rom_disc = -1;
-	int disc = rom_disc;
-	int total_discs = 0;
-	char disc_name[16];
-	char* disc_paths[9]; // up to 9 paths, Arc the Lad Collection is 7 discs
-
-	// construct m3u path based on parent directory
-	// essentially hasM3u() from MiniUI but we use the building blocks as well
-	char m3u_path[256];
-	strcpy(m3u_path, rom_path);
-	tmp = strrchr(m3u_path, '/') + 1;
-	tmp[0] = '\0';
-
-	// path to parent directory
 	char base_path[256]; // used below too when status==kItemSave
-	strcpy(base_path, m3u_path);
+	char* disc_paths[kMaxDiscs];
+	int rom_disc;
+	int total_discs = readM3u(rom_path, rom_file, base_path, disc_paths, &rom_disc);
+	int disc = rom_disc;
+	char disc_name[16];
+	snprintf(disc_name, sizeof(disc_name), "Disc %i", disc+1);
 
-	tmp = strrchr(m3u_path, '/');
-	tmp[0] = '\0';
-
-	// get parent directory name
-	char dir_name[256];
-	tmp = strrchr(m3u_path, '/');
-	strcpy(dir_name, tmp);
-
-	// dir_name is also our m3u file name
-	tmp = m3u_path + strlen(m3u_path); 
-	strcpy(tmp, dir_name);
-
-	// add extension
-	tmp = m3u_path + strlen(m3u_path);
-	strcpy(tmp, ".m3u");
-	
-	if (exists(m3u_path)) {
-		// share saves across multi-disc games
-		strcpy(rom_file, dir_name);
-		tmp = rom_file + strlen(rom_file);
-		strcpy(tmp, ".m3u");
-		
-		//read m3u file
-		FILE* file = fopen(m3u_path, "r");
-		if (file) {
-			char line[256];
-			while (fgets(line,256,file)!=NULL) {
-				int len = strlen(line);
-				if (len>0 && line[len-1]=='\n') {
-					line[len-1] = 0; // trim newline
-					len -= 1;
-					if (len>0 && line[len-1]=='\r') {
-						line[len-1] = 0; // trim Windows newline
-						len -= 1;
-					}
-				}
-				if (len==0) continue; // skip empty lines
-		
-				char disc_path[256];
-				strcpy(disc_path, base_path);
-				tmp = disc_path + strlen(disc_path);
-				strcpy(tmp, line);
-				
-				// found a valid disc path
-				if (exists(disc_path)) {
-					disc_paths[total_discs] = strdup(disc_path);
-					// matched our current disc
-					if (exactMatch(disc_path, rom_path)) {
-						rom_disc = total_discs;
-						disc = rom_disc;
-						snprintf(disc_name, sizeof(disc_name), "Disc %i", disc+1);
-					}
-					total_discs += 1;
-				}
-			}
-			fclose(file);
-		}
-	}
-	
 	// m3u path may change rom_file
 	snprintf(slot_path, sizeof(slot_path), "%s/%s.txt", mmenu_dir, rom_file);
 	getDisplayName(rom_file, rom_name);
@@ -441,23 +396,8 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	if (exists(slot_path)) slot = getInt(slot_path);
 	if (slot==8) slot = 0;
 	
-	// inline functions? okay.
-	void SystemRequest(MenuRequestState request) {
-		autosave();
-		putFile(kAutoResumePath, rom_path + strlen(Paths.rootDir));
-		if (request==kRequestSleep) {
-			fauxSleep();
-			unlink(kAutoResumePath);
-		}
-		else powerOff();
-	}
-	
-	// the power button powers off when set so in the settings
-	if (requested_state==kRequestSleep && GetPowerButton() && !disable_poweroff) requested_state = kRequestPowerOff;
-	
 	if (requested_state!=kRequestMenu) { // sleep or poweroff
-		if (disable_poweroff && requested_state==kRequestPowerOff) return kStatusContinue;
-		SystemRequest(requested_state);
+		SystemRequest(requested_state, rom_path, autosave);
 		if (requested_state==kRequestPowerOff) return kStatusPowerOff;
 	}
 	
@@ -565,7 +505,6 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 					if (total_discs) {
 						char* disc_path = disc_paths[disc];
 						putFile(txt_path, disc_path + strlen(base_path));
-						snprintf(thumb_path, sizeof(thumb_path), "%s/%s.%d.bmp", mmenu_dir, rom_file, slot);
 					}
 					SDL_SaveBMP_RW(preview, out, 1);
 					SDL_FreeSurface(preview);
@@ -619,7 +558,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		}
 
 		if (!disable_poweroff && ((power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton()))) {
-			SystemRequest(kRequestPowerOff);
+			SystemRequest(kRequestPowerOff, rom_path, autosave);
 			status = kStatusPowerOff;
 			quit = 1;
 		}
@@ -632,7 +571,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		
 		if (now-cancel_start>=kSleepDelay || Input_justReleased(kButtonSleep)) // || Input_justPressed(kButtonMenu)) 
 		{
-			SystemRequest(kRequestSleep);
+			SystemRequest(kRequestSleep, rom_path, autosave);
 			cancel_start = SDL_GetTicks();
 			power_start = 0;
 			dirty = 1;

@@ -12,16 +12,12 @@ endif
 
 ###########################################################
 
-BUILD_ARCH!=uname -m
-BUILD_TIME!=date "+%Y-%m-%d %H:%M:%S %Z"
 BUILD_GCC:=$(shell $(CROSS_COMPILE)gcc -dumpfullversion -dumpversion)
 
 RELEASE_TIME!=date +%Y%m%d
 RELEASE_BASE=tiny-ui-$(RELEASE_TIME)
 RELEASE_DOT!=find ./releases/. -regex ".*/$(RELEASE_BASE)-[0-9]+-base\.zip" -printf '.' | wc -m
 RELEASE_NAME=$(RELEASE_BASE)-$(RELEASE_DOT)
-
-PATCH = git apply
 
 LIBC_LIB=/opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib
 BUNDLE_LIBS=
@@ -50,13 +46,11 @@ sdl: lib
 core: lib
 	cd ./src/batmon && make
 	cd ./src/keymon && make
-	cd ./src/lumon && make
 	cd ./src/miniui && make
 	cd ./src/show && make
 	cd ./src/confirm && make
 	cd ./src/say && make
 	cd ./src/blank && make
-	cd ./src/oss && make
 
 emu:
 	cd ./third-party/picoarch && make platform=miyoomini -j
@@ -80,17 +74,14 @@ payload:
 	cp ./third-party/latency_reduction/as_preload.so ./build/PAYLOAD/.system/lib/
 	cp ./third-party/latency_reduction/audioserver.mod ./build/PAYLOAD/.system/bin/
 	cp ./third-party/SDL-1.2/build/.libs/libSDL-1.2.so.0.11.5 ./build/PAYLOAD/.system/lib/libSDL-1.2.so.0
-	cp ./third-party/minizip/miniunz ./build/PAYLOAD/.system/bin/
 	cp ./third-party/libmamedb/libmamedb.so ./build/PAYLOAD/.system/lib/
 	cp ./src/batmon/batmon ./build/PAYLOAD/.system/bin/
 	cp ./src/keymon/keymon ./build/PAYLOAD/.system/bin/
-	cp ./src/lumon/lumon ./build/PAYLOAD/.system/bin/
 	cp ./src/miniui/MiniUI ./build/PAYLOAD/.system/paks/MiniUI.pak/
 	cp ./src/show/show ./build/PAYLOAD/.system/bin/
 	cp ./src/confirm/confirm ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/.system/bin/
 	cp ./src/blank/blank ./build/PAYLOAD/.system/bin/
-	cp ./src/oss/oss ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/miyoo354/app/
 	cp ./src/blank/blank ./build/PAYLOAD/miyoo354/app/
 	cp ./third-party/minizip/miniunz ./build/PAYLOAD/miyoo354/app/
@@ -115,17 +106,17 @@ payload:
 	cp ./third-party/picoarch/cores/prboom/prboom.wad ./build/EXTRAS/Bios/DOOM/
 
 bundle:
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libc.so.6 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libcrypt.so.1 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libdl.so.2 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libgcc_s.so.1 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libm.so.6 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libpcprofile.so ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libpthread.so.0 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libresolv.so.2 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/librt.so.1 ./build/PAYLOAD/.system/lib/
-	cp -L /opt/miyoomini-toolchain/arm-none-linux-gnueabihf/libc/lib/libstdc++.so.6 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libc.so.6 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libcrypt.so.1 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libdl.so.2 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libgcc_s.so.1 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libm.so.6 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libpcprofile.so ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libpthread.so.0 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libresolv.so.2 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/librt.so.1 ./build/PAYLOAD/.system/lib/
+	cp -L $(LIBC_LIB)/libstdc++.so.6 ./build/PAYLOAD/.system/lib/
 
 zip:
 	cd ./build/PAYLOAD/.system/paks/MiniUI.pak && echo "$(RELEASE_NAME)" > version.txt
@@ -145,13 +136,11 @@ clean:
 	cd ./third-party/SDL-1.2 && make distclean || :
 	cd ./src/batmon && make clean
 	cd ./src/keymon && make clean
-	cd ./src/lumon && make clean
 	cd ./src/miniui && make clean
 	cd ./src/show && make clean
 	cd ./src/confirm && make clean
 	cd ./src/say && make clean
 	cd ./src/blank && make clean
-	cd ./src/oss && make clean
 	cd ./third-party/minizip && make clean
 	cd ./third-party/libmamedb && make clean
 	cd ./third-party/latency_reduction && make clean

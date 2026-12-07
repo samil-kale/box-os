@@ -216,7 +216,7 @@ void getEmuName(const char* in_name, char* out_name) {
 		tmp += 1;
 		strcpy(out_name, tmp);
 		tmp = strchr(out_name,')');
-		tmp[0] = '\0';
+		if (tmp) tmp[0] = '\0';
 	}
 }
 
@@ -253,11 +253,8 @@ void putFile(char* path, char* contents) {
 void getFile(char* path, char* buffer, size_t buffer_size) {
 	FILE *file = fopen(path, "r");
 	if (file) {
-		fseek(file, 0L, SEEK_END);
-		size_t size = ftell(file);
-		if (size>buffer_size-1) size = buffer_size - 1;
-		rewind(file);
-		fread(buffer, sizeof(char), size, file);
+		// ends at what was read, files in /sys and /proc don't report their real size
+		size_t size = fread(buffer, sizeof(char), buffer_size-1, file);
 		fclose(file);
 		buffer[size] = '\0';
 	}

@@ -54,17 +54,12 @@ static void signalProcess(char* name, int sig) { // like killall -s
 		int pid = atoi(entry->d_name);
 		if (pid<=0) continue;
 		
-		// getFile() can't read it, files in /proc report a size of 0
 		char comm_path[64];
 		snprintf(comm_path, sizeof(comm_path), "/proc/%i/comm", pid);
-		FILE* file = fopen(comm_path, "r");
-		if (!file) continue;
-		char comm[32];
-		if (fgets(comm, sizeof(comm), file)) {
-			trimTrailingNewlines(comm);
-			if (exactMatch(comm, name)) kill(pid, sig);
-		}
-		fclose(file);
+		char comm[32] = "";
+		getFile(comm_path, comm, sizeof(comm));
+		trimTrailingNewlines(comm);
+		if (exactMatch(comm, name)) kill(pid, sig);
 	}
 	closedir(proc);
 }
@@ -206,21 +201,15 @@ void powerOff(void) {
 
 int lastWifiState = 0;
 int isWifiOn(void) {
-	static char full_path[256];
+	char full_path[256];
 	snprintf(full_path, sizeof(full_path), "%s/%s", Paths.userdataDir, ".wifi/wifi_on.txt");
 	return exists(full_path);
 }
 
-int isWifiConnected(void) {
-	const char ifname[IFNAMSIZ - 1] = "wlan0";
-	int fd, n;
-	struct ifreq ifr;
-	fd = socket(AF_INET, SOCK_DGRAM, 0);
-	ifr.ifr_addr.sa_family = AF_INET;
-	memcpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
-	n = ioctl(fd, SIOCGIFADDR, &ifr);
-	close(fd);
-	return (n == 0);
+int isWifiConnected(void) { // wlan0 has an address
+	char ip[INET_ADDRSTRLEN];
+	getWifiIp(ip, sizeof(ip));
+	return ip[0]!='\0';
 }
 void getWifiIp(char* ip, int ip_size) { // the address of wlan0, empty without
 	struct ifreq ifr = {0};

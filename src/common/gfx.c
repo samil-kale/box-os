@@ -123,13 +123,6 @@ void GFX_clear(void) {
 	SDL_FillRect(screen, NULL, 0);
 	SDL_Flip(screen);
 }
-int GFX_blitHint(SDL_Surface* surface, char* htxt, int x, int y) {
-	SDL_Surface* hint_text = TTF_RenderUTF8_Blended(font_m, htxt, white);
-	SDL_BlitSurface(hint_text, NULL, surface, &(SDL_Rect){x,y});
-	SDL_FreeSurface(hint_text);
-	return hint_text->w;
-}
-
 void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width) {
 	int hw = circle->w / 2;
 	if (width<circle->w) width = circle->w;

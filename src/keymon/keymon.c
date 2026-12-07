@@ -21,18 +21,9 @@
 //	Button Defines
 #define	BUTTON_MENU		KEY_ESC
 #define	BUTTON_POWER	KEY_POWER
-#define	BUTTON_SELECT	KEY_RIGHTCTRL
-#define	BUTTON_START	KEY_ENTER
-#define	BUTTON_L1		KEY_E
-#define	BUTTON_R1		KEY_T
-#define	BUTTON_L2		KEY_TAB
-#define	BUTTON_R2		KEY_BACKSPACE
 #define BUTTON_VOLUP	KEY_VOLUMEUP
 #define BUTTON_VOLDOWN	KEY_VOLUMEDOWN
 
-//	for keyshm
-#define VOLUME		0
-#define BRIGHTNESS	1
 #define VOLMAX		20
 #define BRIMAX		10
 
@@ -40,12 +31,6 @@
 #define RELEASED	0
 #define PRESSED		1
 #define REPEAT		2
-
-//	for button_flag
-#define SELECT_BIT	0
-#define START_BIT	1
-#define SELECT		(1<<SELECT_BIT)
-#define START		(1<<START_BIT)
 
 //	for DEBUG
 //#define	DEBUG
@@ -56,19 +41,8 @@
 #endif
 
 //	Global Variables
-//typedef struct {
-//	int channel_value;
-//	int adc_value;
-//} SAR_ADC_CONFIG_READ;
-
-//#define SARADC_IOC_MAGIC                     'a'
-//#define IOCTL_SAR_INIT                       _IO(SARADC_IOC_MAGIC, 0)
-//#define IOCTL_SAR_SET_CHANNEL_READ_VALUE     _IO(SARADC_IOC_MAGIC, 1)
-
-//static SAR_ADC_CONFIG_READ  adc_config = {0,0};
 static int is_charging = 0;
 static int eased_charge = 0;
-//static int sar_fd = 0;
 static struct input_event	ev;
 static int input_fd = 0;
 static pthread_t adc_pt;
@@ -86,7 +60,6 @@ void quit(int exitcode) {
 	QuitSettings();
 
 	if (input_fd > 0) close(input_fd);
-	//if (sar_fd > 0) close(sar_fd);
 	exit(exitcode);
 }
 
@@ -236,7 +209,6 @@ int main (int argc, char *argv[]) {
 
 	// Main Loop
 	register uint32_t val;
-	register uint32_t button_flag = 0;
 	register uint32_t menu_pressed = 0;
 	register uint32_t power_pressed = 0;
 	uint32_t repeat_vol = 0;
@@ -249,11 +221,6 @@ int main (int argc, char *argv[]) {
 			break;
 		case BUTTON_POWER:
 			if ( val != REPEAT ) power_pressed = val;
-			break;
-		case BUTTON_START:
-			if ( val != REPEAT ) {
-				button_flag = (button_flag & (~START)) | (val<<START_BIT);
-			} 
 			break;
 		case BUTTON_VOLUP:
 			if ( val == REPEAT ) {
