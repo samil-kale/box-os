@@ -145,8 +145,10 @@ typedef struct UnionScreen {
 			int lift; // the selected box stands this much higher
 			int lid; // the camera sits this much above the boxes, so their lids show
 			int perspective; // distance from the camera to the selected box
-			int gap; // between the selected box and its neighbours
-			int edge_ox; // the box after a neighbour waits this far past the screen edge
+			int stage_width; // the selected box is as large as fits, keeping its shape: as wide as leaves its neighbours on screen
+			int stage_height; // and as high as leaves its reflection above the title
+			int gap; // between the selected box and its neighbours, smaller where they would leave the screen
+			int edge_ox; // the neighbours end this far inside the screen edge, the box after them waits this far past it
 			int title_y; // the name of the selected box
 			int spine_size; // the names on the spines
 			int spine_oy; // where the name starts and ends on a spine

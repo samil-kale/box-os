@@ -127,7 +127,7 @@ Place a png with the same name as the rom (without its extension) in an "imgs" f
   /Roms/Game Boy (GB)/Tobu Tobu Girl.gb
   /Roms/Game Boy (GB)/imgs/Tobu Tobu Girl.png
 
-For a disc-based game in its own folder the png is named after the folder. A cover keeps its shape and is scaled to fit the box of its system, eg. 208x230 pixels for Game Boy Advance or 240x212 for PlayStation, so images about that size load fastest. The imgs folder is hidden and games without a cover show their name on a gray box.
+For a disc-based game in its own folder the png is named after the folder. A cover keeps its shape and is scaled to fit the box of its system, eg. 236x261 pixels for Game Boy Advance or 276x244 for PlayStation, so images about that size load fastest. The imgs folder is hidden and games without a cover show their name on a gray box.
 
 ----------------------------------------
 Advanced

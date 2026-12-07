@@ -105,6 +105,8 @@ static char* getMameName(char* display_name) {
 	}
 	if (_mamedb_en) _mamedb_en(display_name);
 	trimTrailingParens(display_name); // the db names end in regions and versions too
+	char* other = strstr(display_name, " / "); // and add other titles, as the Japanese one
+	if (other) other[0] = '\0';
 	return display_name;
 }
 static char* (*_fbadb_en)(char* name) = (void*)-1;
@@ -116,6 +118,8 @@ static char* getFbaName(char* display_name) {
 	}
 	if (_fbadb_en) _fbadb_en(display_name);
 	trimTrailingParens(display_name); // the db names end in regions and versions too
+	char* other = strstr(display_name, " / "); // and add other titles, as the Japanese one
+	if (other) other[0] = '\0';
 	return display_name;
 }
 
@@ -1231,7 +1235,7 @@ static float slot_angles[kSlotCount]; // in radians, see Carousel_init()
 
 typedef struct Shape {
 	char* tag; // in parentheses of the system folder, NULL for the other systems
-	int width; // of the box
+	int width; // of the box, Carousel_init() scales it to fill the stage
 	int height;
 	int depth; // of the spine, 0 without one
 } Shape;
@@ -1246,7 +1250,7 @@ static Shape shapes[] = {
 	{"FC",		176,240,40},
 	{"MD",		172,240,44},
 	{"PS",		240,212,16},
-	{"SFC",		180,240,40},
+	{"SFC",		240,168,44},
 	{NULL,		180,240,40},
 };
 static Shape* getShape(char* path) { // of the boxes of an entry's system
@@ -1599,7 +1603,7 @@ static inline uint16_t shade(uint16_t c, int brightness) { // 256 keeps the colo
 }
 static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int th, Corner* a, Corner* b, float horizon, float scale, float camera, int brightness, int edge) { // column by column from corner a (u=0) to b (u=tw) and its reflection, edge=1:bright at a,2:bright at b
 	float span = b->x - a->x;
-	if (fabsf(span)<0.01f) return;
+	if (span<0.01f) return; // seen from behind, or edge on
 	float iwa = 1 / a->w;
 	float iwb = 1 / b->w;
 	float yta = horizon + (scale * (camera - th) * a->k);
@@ -1756,6 +1760,10 @@ static int placeShelf(Directory* dir, float oy, float zoom, Placed* placed, int 
 		getExtents(dir->box_width, dir->box_depth, slot_scales[k] * kBoxScale, slot_angles[k], &left, &right);
 		int gap = k==1 ? Screen.main.carousel.gap : slot_gaps[k];
 		offsets[k] = offsets[k-1] + prior_right - left + gap;
+		if (k==1) { // wide boxes: the gap shrinks, so the neighbours stay on screen
+			float edge = (Screen.width / 2) - right - Screen.main.carousel.edge_ox;
+			if (offsets[k]>edge) offsets[k] = edge;
+		}
 		if (k==2) { // three boxes show, the next one waits just past the screen edge
 			float edge = (Screen.width / 2) - left + Screen.main.carousel.edge_ox;
 			if (offsets[k]<edge) offsets[k] = edge;
@@ -1956,6 +1964,13 @@ static void Carousel_init(void) {
 	for (int k=0; k<kSlotCount; k++) {
 		float degrees = k==0 ? 0 : 90 - ((90 - kTurn) * powf(0.45f, k-1));
 		slot_angles[k] = degrees * M_PI / 180;
+	}
+	for (Shape* shape=shapes;; shape++) { // each box as large as the stage allows, keeping its shape
+		float f = fminf(Screen.main.carousel.stage_width / (shape->width * kBoxScale), Screen.main.carousel.stage_height / (shape->height * kBoxScale));
+		shape->width = roundf(shape->width * f);
+		shape->height = roundf(shape->height * f);
+		shape->depth = roundf(shape->depth * f);
+		if (!shape->tag) break; // the last one, for the other systems
 	}
 	name_font = GFX_openFont(Screen.font.medium_size);
 	pthread_create(&cover_thread, NULL, &coverThread, NULL);
