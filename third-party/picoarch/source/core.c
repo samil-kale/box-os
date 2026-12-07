@@ -566,6 +566,9 @@ static size_t pa_audio_sample_batch(const int16_t *data, size_t frames) {
 	return frames;
 }
 
+#ifdef MMENU
+#include <mmenu.h>
+#endif
 #include <SDL/SDL.h>
 #define JOY_EVENTS (SDL_JOYAXISMOTIONMASK | SDL_JOYBALLMOTIONMASK | SDL_JOYHATMOTIONMASK \
 		    | SDL_JOYBUTTONDOWNMASK | SDL_JOYBUTTONUPMASK)
@@ -574,6 +577,19 @@ static void pa_input_poll(void) {
 	unsigned int emu_act;
 	int which = EACTION_NONE;
 	
+#ifdef MMENU
+	// a quicksave and power off before the battery runs out, as when the power button is held
+	static unsigned long battery_start = 0;
+	if (mmenu && state_allowed() && SDL_GetTicks()-battery_start>=1000) {
+		battery_start = SDL_GetTicks();
+		BatteryEmpty_t BatteryEmpty = (BatteryEmpty_t)dlsym(mmenu, "BatteryEmpty");
+		if (BatteryEmpty && BatteryEmpty()) {
+			handle_emu_action(EACTION_POWER_OFF);
+			return;
+		}
+	}
+#endif
+
 	// special power button handling
 	static unsigned long power_start = 0;
 	if (power_start && SDL_GetTicks()-power_start>=1000) {

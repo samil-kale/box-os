@@ -2823,6 +2823,7 @@ int main (int argc, char *argv[]) {
 
 		#define kChargeDelay 1000
 		int charge_changed = 0;
+		int battery_empty = 0;
 		if (dirty || now-charge_start>=kChargeDelay) {
 			int is_charging = isCharging();
 			if (was_charging!=is_charging) {
@@ -2834,10 +2835,11 @@ int main (int argc, char *argv[]) {
 				was_charge = charge;
 				charge_changed = 1;
 			}
+			battery_empty = isBatteryEmpty();
 			charge_start = now;
 		}
 
-		if ((power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton())) {
+		if (battery_empty || (power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton())) {
 			powerOff();
 			// return 0; // we should never reach this point
 		}

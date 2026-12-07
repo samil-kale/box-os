@@ -546,6 +546,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		if (Input_anyPressed()) cancel_start = now;
 
 		#define kChargeDelay 1000
+		int battery_empty = 0;
 		if (dirty || now-charge_start>=kChargeDelay) {
 			int is_charging = isCharging();
 			int charge = getInt("/tmp/battery");
@@ -554,10 +555,11 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 				was_charge = charge;
 				dirty = 1;
 			}
+			battery_empty = isBatteryEmpty();
 			charge_start = now;
 		}
 
-		if (!disable_poweroff && ((power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton()))) {
+		if (!disable_poweroff && (battery_empty || (power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton()))) {
 			SystemRequest(kRequestPowerOff, rom_path, autosave);
 			status = kStatusPowerOff;
 			quit = 1;
@@ -772,4 +774,8 @@ int ChangeDisc(char* disc_path) {
 	if (!exists(kChangeDiscPath)) return 0;
 	getFile(kChangeDiscPath, disc_path, 256);
 	return 1;
+}
+
+int BatteryEmpty(void) { // picoarch then quicksaves and powers off, as when the power button is held
+	return isBatteryEmpty();
 }

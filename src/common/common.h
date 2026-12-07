@@ -288,6 +288,7 @@ void fauxSleep(void);
 
 int isCharging(void);
 int isCharging_rt(void);
+int isBatteryEmpty(void);
 
 void powerOff(void);
 

@@ -78,6 +78,11 @@ int isCharging(void) {
 	return exists("/tmp/charging");
 }
 
+#define kBatteryEmpty 5 // percent
+int isBatteryEmpty(void) { // time to quicksave and power off before the battery runs out, keymon writes its charge
+	return !isCharging() && exists("/tmp/battery") && getInt("/tmp/battery")<=kBatteryEmpty;
+}
+
 //	mmplus axp223 (adapted from MinUI)
 #define	AXPDEV	"/dev/i2c-1"
 #define	AXPID	(0x34)
@@ -180,7 +185,9 @@ int preventAutosleep(void) {
 void powerOff(void) {
 	if (can_poweroff) {
 		putenv("SDL_FBCON_DONT_CLEAR=1");
-		char* msg = exists(kAutoResumePath) ? "Quicksave created,\npowering off" : "Powering off";
+		char* msg;
+		if (isBatteryEmpty()) msg = exists(kAutoResumePath) ? "Battery low,\nquicksave created,\npowering off" : "Battery low,\npowering off";
+		else msg = exists(kAutoResumePath) ? "Quicksave created,\npowering off" : "Powering off";
 		SDL_Surface* screen = SDL_GetVideoSurface();
 		SDL_FillRect(screen, NULL, 0);
 		GFX_blitBodyCopy(screen, msg, 0,0,Screen.width,Screen.height);

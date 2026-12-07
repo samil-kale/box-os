@@ -34,4 +34,7 @@ int ResumeSlot(void);
 typedef int (*ChangeDisc_t)(char* disc_path);
 int ChangeDisc(char* disc_path);
 
+typedef int (*BatteryEmpty_t)(void);
+int BatteryEmpty(void);
+
 #endif  // menu_h__
