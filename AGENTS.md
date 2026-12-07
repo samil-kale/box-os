@@ -32,3 +32,16 @@ The build takes a few minutes and writes about 5000 lines, so run it in the back
 The output is `releases/box-os-<yyyymmdd>-<n>-base.zip` and `-extras.zip`. `releases/` is gitignored. Give a test build a word suffix instead of the number, e.g. `box-os-<yyyymmdd>-cyclone-base.zip`, so it isn't counted for the next number.
 
 To check the contents: in the base zip the system sits in a nested archive, `miyoo354/app/MiniUI.zip`. Debian in WSL has no `unzip`, so use PowerShell's `System.IO.Compression.ZipFile` instead.
+
+## Publishing a release
+
+CI builds only when a tag named `<yyyymmdd>-<n>` is pushed, e.g. `20261207-0`. It builds the tagged commit and publishes the GitHub release `box-os-<yyyymmdd>-<n>` with the base and extras zips. The name comes from the tag, not from the day the build runs. Pushing a branch builds nothing, so test a change with the local build above.
+
+Push `main` first, so the tagged commit is on it. Number the day's releases from 0: `git ls-remote --tags origin "<yyyymmdd>-*"` lists the ones already taken. Then tag and push only that tag:
+
+```sh
+git tag 20261207-0
+git push origin 20261207-0
+```
+
+Don't use `git push --tags`: every date tag that reaches GitHub starts a build and a release. If the build fails, the tag stays without a release. Delete it on GitHub and locally (`git push origin :refs/tags/<tag>`, `git tag -d <tag>`), fix the cause and tag again.
