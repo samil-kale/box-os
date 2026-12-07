@@ -1,13 +1,8 @@
 name: CI
 on:
-  workflow_dispatch: # allows manual triggering
-    inputs:
-      create_release:
-        description: 'Create new release'
-        required: true
-        type: boolean
-  pull_request:
   push:
+    tags:
+      - '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*' # a release, eg. 20261207-0
 
 jobs:
   build:
@@ -26,7 +21,7 @@ jobs:
       shell: bash
       run: |
         source /root/.bashrc && \
-        make RELEASE_DOT="$(git ls-remote --tags origin "$(date +%Y%m%d)*" | wc -l)" && \
+        make RELEASE_TIME="${GITHUB_REF_NAME%%-*}" RELEASE_DOT="${GITHUB_REF_NAME#*-}" && \
         export DOT_RELEASE_NAME="$(head -1 ./build/latest.txt)" && \
         export DOT_RELEASE_TAG="$(cut -d- -f3- ./build/latest.txt)" && \
         chmod +x ./.github/job-summary.sh && \
@@ -37,16 +32,8 @@ jobs:
         echo "DOT_JOB_SUMMARY<<$EOF" >> "$GITHUB_ENV" && \
         cat "$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV" && \
         echo "$EOF" >> "$GITHUB_ENV"
-    - name: Upload build
-      id: upload_build
-      uses: actions/upload-artifact@v7
-      with:
-        name: ${{ env.DOT_RELEASE_NAME }}
-        path: ./releases/*.zip
-        if-no-files-found: error
     - name: Create release
       id: create_release
-      if: ${{ github.event.inputs.create_release == 'true' }}
       uses: actions/github-script@v9
       with:
         github-token: ${{secrets.GITHUB_TOKEN}}
@@ -62,7 +49,6 @@ jobs:
           return release.data.id;
     - name: Upload release
       id: upload_release
-      if: ${{ github.event.inputs.create_release == 'true' }}
       uses: actions/github-script@v9
       with:
         github-token: ${{secrets.GITHUB_TOKEN}}
