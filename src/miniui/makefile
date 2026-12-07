@@ -18,7 +18,7 @@ include ../common.mk
 
 SYSROOT := $(shell $(CC) --print-sysroot)
 INCLUDEDIR = $(SYSROOT)/usr/include
-LIBS = -lSDL -lSDL_image -lSDL_ttf -lmsettings -lz -lm -ldl -lrt
+LIBS = -lSDL -lSDL_image -lSDL_ttf -lmsettings -lpthread -lz -lm -ldl -lrt
 
 CFLAGS += -I$(INCLUDEDIR) -I. -I../common -DPLATFORM_$(shell echo $(PLATFORM) | tr a-z A-Z)
 CFLAGS += $(LIBS) -rdynamic

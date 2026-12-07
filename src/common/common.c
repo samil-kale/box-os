@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include <unistd.h>
 #include <fcntl.h>
 
@@ -18,7 +19,8 @@ UnionScreen Screen = {
 	.height	= 480,
 
 	.font = {
-		.tiny_size		= 15,
+		.tiny_size		= 12,
+		.pill_size		= 14,
 		.small_size		= 18,
 		.medium_size	= 21,
 		.large_size 	= 24,
@@ -28,12 +30,12 @@ UnionScreen Screen = {
 	},
 
 	.group = {
-		.padding		= 16,
-		.size			= 44,
-		.inset			= 16,
-		.button_size	= 30,
-		.button_margin	= 8,
-		.icon_gap		= 15,
+		.padding		= 13,
+		.size			= 36,
+		.inset			= 13,
+		.button_size	= 24,
+		.button_margin	= 6,
+		.icon_gap		= 12,
 		.bar = {
 			.ox		= 9,
 			.width	= 120,
@@ -44,7 +46,7 @@ UnionScreen Screen = {
 	.main = {
 		.list = {
 			.row_count		= 7,
-			.x				= 16,
+			.x				= 13,
 			.y				= 65,
 			.ox				= 18,
 			.oy				= 8,
@@ -53,15 +55,19 @@ UnionScreen Screen = {
 			.alt_ox			= 48, // from right
 			.alt_oy			= 15,
 		},
-		.cover = {
-			.x			= 324,
-			.y			= 70,
-			.width		= 300,
-			.height		= 340, // down to the last line
-			.short_side	= 200,
-			.inset		= 9,
-			.ox			= 12,
-			.oy			= 9,
+		.carousel = {
+			.floor_y		= 326,
+			.lift			= 4,
+			.lid			= 120,
+			.perspective	= 700,
+			.gap			= 54,
+			.edge_ox		= 4,
+			.title_y		= 380,
+			.spine_size		= 13,
+			.spine_oy		= 12,
+			.name_ox		= 12,
+			.name_oy		= 17,
+			.name_line_height	= 22,
 		},
 	},
 
@@ -84,17 +90,16 @@ UnionScreen Screen = {
 		},
 
 		.title = {
-			.ox = 18,
-			.oy = 5,
+			.ox = 14,
 		},
 		.window = {
-			.x		= 16,
+			.x		= 13,
 			.y		= 105,
-			.width	= 272,
+			.width	= 275,
 			.height	= 270,
 		},
 		.list = {
-			.x				=  48,
+			.x				=  45,
 			.y				=  115,
 			.oy				=  8,
 			.line_height	=  50,
@@ -116,7 +121,7 @@ UnionScreen Screen = {
 		},
 		.keyboard = {
 			.input_y		= 70,
-			.input_oy		= 5,
+			.input_oy		= 1,
 			.cursor_width	= 3,
 			.cursor_height	= 27,
 			.cursor_ox		= 2,
@@ -181,6 +186,20 @@ void trimTrailingParens(char* name) {
 	tmp = name + strlen(name) - 1;
 	while(tmp>name && isspace((unsigned char)*tmp)) tmp--;
 	tmp[1] = '\0';
+}
+void trimSortingMeta(char** str) { // eg. `001) `
+	char* safe = *str;
+	while(isdigit(**str)) *str += 1; // ignore leading numbers
+
+	if (*str[0]==')') { // then match a closing parenthesis
+		*str += 1;
+	}
+	else { //  or bail, restoring the string to its original value
+		*str = safe;
+		return;
+	}
+	
+	while(isblank(**str)) *str += 1; // ignore leading space
 }
 void getDisplayName(const char* in_name, char* out_name) {
 	char* tmp;

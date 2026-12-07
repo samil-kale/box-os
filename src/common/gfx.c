@@ -7,6 +7,7 @@
 #include "common.h"
 
 static TTF_Font* font_t;
+static TTF_Font* font_p;
 static TTF_Font* font_s;
 static TTF_Font* font_m;
 static TTF_Font* font_l;
@@ -23,7 +24,6 @@ static SDL_Color dark_text = {DARK_TEXT_TRIAD};
 static SDL_Color disabled = {DISABLED_TRIAD};
 
 // the pills at the screen edges
-static SDL_Surface* pill_menu;
 static SDL_Surface* pill_dark_gray;
 static SDL_Surface* pill_button;
 static SDL_Surface* bar_white;
@@ -39,22 +39,19 @@ static SDL_Surface* hw_volume;
 static SDL_Surface* hw_volume_mute;
 static SDL_Surface* hw_brightness;
 void GFX_init(void) {
-	char font_path[256];
-	snprintf(font_path, sizeof(font_path), "%s/%s", Paths.resDir, "BPreplayBold-unhinted.otf");
-	
 	TTF_Init();
-	font_t = TTF_OpenFont(font_path, Screen.font.tiny_size);
-	font_s = TTF_OpenFont(font_path, Screen.font.small_size);
-	font_m = TTF_OpenFont(font_path, Screen.font.medium_size);
-	font_l = TTF_OpenFont(font_path, Screen.font.large_size);
+	font_t = GFX_openFont(Screen.font.tiny_size);
+	font_p = GFX_openFont(Screen.font.pill_size);
+	font_s = GFX_openFont(Screen.font.small_size);
+	font_m = GFX_openFont(Screen.font.medium_size);
+	font_l = GFX_openFont(Screen.font.large_size);
 	
-	if (!font_t || !font_s || !font_m || !font_l) printf("TTF_OpenFont: %s\n", TTF_GetError());
+	if (!font_t || !font_p || !font_s || !font_m || !font_l) printf("TTF_OpenFont: %s\n", TTF_GetError());
 
 	bg_white = GFX_loadImage("bg-white.png");
 	bg_black = GFX_loadImage("bg-black.png");
 	bg_dark_gray = GFX_loadImage("bg-dark-gray.png");
 
-	pill_menu = GFX_loadImage("pill-menu.png");
 	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
 	pill_button = GFX_loadImage("pill-button.png");
 	bar_white = GFX_loadImage("bar-white.png");
@@ -84,6 +81,11 @@ SDL_Surface* GFX_loadImage(char* path) {
 	if (!image) printf("IMG_Load: %s\n", IMG_GetError());
 	return image;
 }
+TTF_Font* GFX_openFont(int size) {
+	char font_path[256];
+	snprintf(font_path, sizeof(font_path), "%s/%s", Paths.resDir, "BPreplayBold-unhinted.otf");
+	return TTF_OpenFont(font_path, size);
+}
 
 void GFX_quit(void) {
 	puts("GFX_quit"); fflush(stdout);
@@ -92,7 +94,6 @@ void GFX_quit(void) {
 	SDL_FreeSurface(bg_black);
 	SDL_FreeSurface(bg_dark_gray);
 	
-	SDL_FreeSurface(pill_menu);
 	SDL_FreeSurface(pill_dark_gray);
 	SDL_FreeSurface(pill_button);
 	SDL_FreeSurface(bar_white);
@@ -110,6 +111,7 @@ void GFX_quit(void) {
 	SDL_FreeSurface(hw_brightness);
 
 	TTF_CloseFont(font_t);
+	TTF_CloseFont(font_p);
 	TTF_CloseFont(font_s);
 	TTF_CloseFont(font_m);
 	TTF_CloseFont(font_l);
@@ -137,7 +139,7 @@ static int getGroupButtonWidth(char* btxt, char* htxt) {
 		TTF_SizeUTF8(font_t, btxt, &width, NULL);
 		button_width = Screen.group.button_size/2 + width;
 	}
-	TTF_SizeUTF8(font_s, htxt, &width, NULL);
+	TTF_SizeUTF8(font_p, htxt, &width, NULL);
 	return button_width + Screen.group.button_margin + width + Screen.group.button_margin;
 }
 static void blitGroupButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y) {
@@ -145,7 +147,7 @@ static void blitGroupButton(SDL_Surface* surface, char* btxt, char* htxt, int x,
 	int size = Screen.group.button_size;
 	if (strlen(btxt)==1) {
 		SDL_BlitSurface(pill_button, NULL, surface, &(SDL_Rect){x,y});
-		text = TTF_RenderUTF8_Blended(font_m, btxt, gray);
+		text = TTF_RenderUTF8_Blended(font_t, btxt, gray);
 		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+(size-text->w)/2,y+(size-text->h)/2});
 		x += size;
 	}
@@ -157,7 +159,7 @@ static void blitGroupButton(SDL_Surface* surface, char* btxt, char* htxt, int x,
 	}
 	SDL_FreeSurface(text);
 
-	text = TTF_RenderUTF8_Blended(font_s, htxt, white);
+	text = TTF_RenderUTF8_Blended(font_p, htxt, white);
 	SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+Screen.group.button_margin,y+(size-text->h)/2});
 	SDL_FreeSurface(text);
 }
@@ -236,98 +238,6 @@ int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_val
 	return width;
 }
 
-static void trimSortingMeta(char** str) { // eg. `001) `
-	char* safe = *str;
-	while(isdigit(**str)) *str += 1; // ignore leading numbers
-
-	if (*str[0]==')') { // then match a closing parenthesis
-		*str += 1;
-	}
-	else { //  or bail, restoring the string to its original value
-		*str = safe;
-		return;
-	}
-	
-	while(isblank(**str)) *str += 1; // ignore leading space
-}
-void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row, int available_width) {
-	int max_width = available_width - (2 * Screen.main.list.ox);
-	int x = Screen.main.list.x + Screen.main.list.ox;
-	int y = Screen.main.list.y + (row * Screen.main.list.line_height);
-	int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
-	SDL_Surface* text;
-	if (row==selected_row) {
-		char* display_name = unique ? unique : name;
-		trimSortingMeta(&display_name);
-
-		text = TTF_RenderUTF8_Blended(font_l, display_name, black);
-		int text_width = text->w<max_width ? text->w : max_width;
-		GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, pill_y, text_width + (2 * Screen.main.list.ox));
-		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){x,y+Screen.main.list.oy});
-		SDL_FreeSurface(text);
-	}
-	else {
-		if (unique) {
-			trimSortingMeta(&unique);
-			text = TTF_RenderUTF8_Blended(font_l, unique, dark_text);
-			SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){x,y+Screen.main.list.oy});
-			SDL_FreeSurface(text);
-		}
-
-		trimSortingMeta(&name);
-		text = TTF_RenderUTF8_Blended(font_l, name, white);
-		SDL_BlitSurface(text, &(SDL_Rect){0,0,max_width,text->h}, surface, &(SDL_Rect){x,y+Screen.main.list.oy});
-		SDL_FreeSurface(text);
-	}
-}
-// copy/paste/mod
-static int scroll_selected = -1;
-static int scroll_ticks = 0;
-static int scroll_delay = 30;
-static int scroll_ox = 0;
-int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force, int available_width) {
-	// reset is used when changing directories (otherwise returning from the first row to the first row above wouldn't reset the scroll)
-	if (reset || selected!=scroll_selected) {
-		scroll_ticks = 0;
-		scroll_ox = 0;
-		scroll_selected = selected;
-	}
-	
-	scroll_ticks += 1;
-	if (scroll_ticks<scroll_delay) return 0; // nothing to do yet
-	scroll_ox += 1;
-	
-	int max_width = available_width - (2 * Screen.main.list.ox);
-	int y = Screen.main.list.y + (row * Screen.main.list.line_height);
-	int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
-	SDL_Surface* text;
-	
-	char* display_name = unique ? unique : name;
-	trimSortingMeta(&display_name);
-		
-	text = TTF_RenderUTF8_Blended(font_l, display_name, black);
-	if (text->w<=max_width) {
-		SDL_FreeSurface(text);
-		return 0;
-	}
-	
-	// prevent overscroll
-	if (scroll_ox>text->w-max_width) {
-		scroll_ox = text->w-max_width;
-		if (!force) { // nothing to draw unless something outside of this function dirtied the screen
-			SDL_FreeSurface(text);
-			return 0;
-		}
-	}
-	
-	// pill, its round ends need a clean background
-	SDL_FillRect(surface, &(SDL_Rect){Screen.main.list.x,pill_y,available_width,Screen.main.list.row_height}, 0);
-	GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), Screen.main.list.x, pill_y, available_width);
-	
-	SDL_BlitSurface(text, &(SDL_Rect){scroll_ox,0,max_width,text->h}, surface, &(SDL_Rect){Screen.main.list.x+Screen.main.list.ox,y+Screen.main.list.oy});
-	SDL_FreeSurface(text);
-	return 1;
-}
 void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color) {
 	SDL_Surface* bg = color==2 ? bg_dark_gray : (color ? bg_white : bg_black);
 	int color_rgb = color==2 ? SDL_MapRGB(surface->format, DARK_GRAY_TRIAD) : (color ? SDL_MapRGB(surface->format, WHITE_TRIAD) : 0);
@@ -408,6 +318,6 @@ int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int wi
 }
 
 SDL_Surface* GFX_getText(char* text, int size, int color) {
-	TTF_Font* font = size==0?font_s:(size==1?font_m:font_l);
+	TTF_Font* font = size==0?font_s:(size==1?font_m:(size==2?font_l:font_p));
 	return TTF_RenderUTF8_Blended(font, text, color==1?dark_text:(color==2?black:(color==3?gray:white)));
 }

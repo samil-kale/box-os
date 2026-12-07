@@ -103,7 +103,8 @@ typedef struct UnionScreen {
 	struct {
 		
 		// TODO: break up into {size,oy} structs by size
-		int tiny_size;
+		int tiny_size; // the button labels in the pills
+		int pill_size; // the text in the pills
 		int small_size;
 		int medium_size;
 		int large_size;
@@ -139,16 +140,20 @@ typedef struct UnionScreen {
 			int alt_oy;
 		} list;
 		
-		struct {
-			int x; // the largest cover, smaller ones keep its top right corner
-			int y;
-			int width;
-			int height;
-			int short_side; // of the image, the longer side grows up to the largest cover
-			int inset;
-			int ox; // distance to the list
-			int oy; // between the icon and the text without a cover
-		} cover;
+		struct { // the boxes of a folder, turning around the selected one in the middle
+			int floor_y; // where the boxes stand
+			int lift; // the selected box stands this much higher
+			int lid; // the camera sits this much above the boxes, so their lids show
+			int perspective; // distance from the camera to the selected box
+			int gap; // between the selected box and its neighbours
+			int edge_ox; // the box after a neighbour waits this far past the screen edge
+			int title_y; // the name of the selected box
+			int spine_size; // the names on the spines
+			int spine_oy; // where the name starts and ends on a spine
+			int name_ox; // the name on a box without a cover, wrapped at this inset
+			int name_oy; // baseline of its first line, from the top of its lines
+			int name_line_height;
+		} carousel;
 	} main;
 	
 	struct { // menu
@@ -173,7 +178,6 @@ typedef struct UnionScreen {
 		
 		struct {
 			int ox; // text inset in the pill
-			int oy;
 		} title;
 		
 		struct {
@@ -247,6 +251,7 @@ int exactMatch(char* str1, char* str2);
 int hide(char* file_name);
 
 void trimTrailingParens(char* name);
+void trimSortingMeta(char** str); // eg. `001) `
 void getDisplayName(const char* in_name, char* out_name);
 void getEmuName(const char* in_name, char* out_name);
 
@@ -265,17 +270,16 @@ void GFX_ready(void);
 void GFX_quit(void);
 void GFX_clear(void);
 SDL_Surface* GFX_loadImage(char* path); // only meant for system images, not arbitrary images like save state previews!
+TTF_Font* GFX_openFont(int size); // the font of the UI, close it with TTF_CloseFont()
 void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width); // circle: the round ends, color_rgb: its color
 int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right); // pairs: button,hint,...,NULL, returns the width
 int GFX_blitHardwareGroup(SDL_Surface* surface); // wifi and battery, returns the width
 int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_value, int max_value); // icon=0:brightness,1:volume,2:mute, returns the width
-void GFX_blitMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected_row, int available_width);
-int GFX_scrollMenu(SDL_Surface* surface, char* name, char* path, char* unique, int row, int selected, int reset, int force, int available_width);
 void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color); // color=0:black,1:white,2:dark gray
 void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width, int height); // white, centered in rect, multiline okay!
 int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray,2:black,3:gray, no multiline
 
-SDL_Surface* GFX_getText(char* text, int size, int color); // color=0:white,1:dark text,2:black,3:gray
+SDL_Surface* GFX_getText(char* text, int size, int color); // size=0:small,1:medium,2:large,3:pill color=0:white,1:dark text,2:black,3:gray
 
 void waitForWake(void);
 void fauxSleep(void);

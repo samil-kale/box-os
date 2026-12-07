@@ -14,6 +14,8 @@
 #include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <math.h>
+#include <pthread.h>
 
 #include "../common/common.h"
 
@@ -180,11 +182,12 @@ typedef struct Directory {
 	char* name;
 	Array* entries;
 	IntArray* alphas;
-	int has_covers;
 	// rendering
 	int selected;
-	int start;
-	int end;
+	double position; // of the carousel, follows selected like a spring
+	double velocity;
+	int box_width; // of the widest box and spine, they space the carousel, 0 until it is shown
+	int box_depth;
 } Directory;
 
 static int getIndexChar(char* str) {
@@ -255,21 +258,6 @@ static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/imgs/<ro
 	}
 	snprintf(cover_path, 256, "%s/%s/%s.png", dir_path, kCoverDir, name);
 }
-static int hasCovers(Array* entries) { // a cover folder next to any entry
-	char cover_dir[256];
-	char prior_dir[256] = "";
-	for (int i=0; i<entries->count; i++) {
-		Entry* entry = entries->items[i];
-		strcpy(cover_dir, entry->path);
-		char* tmp = strrchr(cover_dir, '/');
-		tmp[0] = '\0';
-		if (exactMatch(cover_dir, prior_dir)) continue;
-		strcpy(prior_dir, cover_dir);
-		snprintf(tmp, sizeof(cover_dir) - (tmp - cover_dir), "/%s", kCoverDir);
-		if (exists(cover_dir)) return 1;
-	}
-	return 0;
-}
 
 static Array* getRoot(void);
 static Array* getRecents(void);
@@ -300,8 +288,11 @@ static Directory* Directory_new(char* path, int selected) {
 		self->entries = getEntries(path);
 	}
 	self->alphas = IntArray_new();
-	self->has_covers = hasCovers(self->entries);
 	self->selected = selected;
+	self->position = selected;
+	self->velocity = 0;
+	self->box_width = 0;
+	self->box_depth = 0;
 	Directory_index(self);
 	return self;
 }
@@ -311,6 +302,35 @@ static void Directory_free(Directory* self) {
 	EntryArray_free(self->entries);
 	IntArray_free(self->alphas);
 	free(self);
+}
+static void Directory_step(Directory* self, int step) { // selects the next entry, wraps around, the carousel turns on from where it is
+	int count = self->entries->count;
+	int selected = self->selected + step;
+	int wrapped = ((selected % count) + count) % count;
+	self->position += wrapped - selected;
+	self->selected = wrapped;
+}
+static void Directory_jump(Directory* self, int selected) { // selects any entry, the carousel turns by one box at most
+	double offset = selected - self->position;
+	if (offset>1) offset = 1;
+	else if (offset<-1) offset = -1;
+	self->position = selected - offset;
+	self->selected = selected;
+}
+#define kSpring 16 // per second, how fast the carousel follows the selection
+static int Directory_turn(Directory* self, double dt) { // moves the carousel towards the selected entry like a critically damped spring, returns 1 while it moves
+	if (fabs(self->position-self->selected)<=0.0005 && fabs(self->velocity)<=0.0005) return 0;
+	double h = dt / 4;
+	for (int i=0; i<4; i++) {
+		double acceleration = -kSpring*kSpring*(self->position-self->selected) - 2*kSpring*self->velocity;
+		self->velocity += acceleration * h;
+		self->position += self->velocity * h;
+	}
+	if (fabs(self->position-self->selected)<0.0005 && fabs(self->velocity)<0.0005) {
+		self->position = self->selected;
+		self->velocity = 0;
+	}
+	return 1;
 }
 
 static void DirectoryArray_pop(Array* self) {
@@ -364,7 +384,8 @@ static void RecentArray_free(Array* self) {
 ///////////////////////////////////////
 
 static Directory* top;
-static Array* stack; // DirectoryArray
+static Array* stack; // DirectoryArray, the root, a shelf and its subfolders
+static Directory** shelves; // the Directory of each root entry once shown, the stack borrows the one shown
 static Array* recents; // RecentArray
 
 static int quit = 0;
@@ -375,8 +396,6 @@ static char slot_path[256];
 static int restore_depth = -1;
 static int restore_relative = -1;
 static int restore_selected = 0;
-static int restore_start = 0;
-static int restore_end = 0;
 
 ///////////////////////////////////////
 
@@ -609,29 +628,26 @@ static Array* getRoot(void) {
 		closedir(dh);
 	}
 
-	if (hasCollections()) {
-		if (entries->count) Array_push(root, Entry_new(Paths.collectionsDir, kEntryDir));
-		else { // no visible systems, promote collections to root
-			dh = opendir(Paths.collectionsDir);
-			if (dh!=NULL) {
-				struct dirent *dp;
-				char* tmp;
-				char full_path[256];
-				snprintf(full_path, sizeof(full_path), "%s/", Paths.collectionsDir);
-				tmp = full_path + strlen(full_path);
-				Array* collections = Array_new();
-				while((dp = readdir(dh)) != NULL) {
-					if (hide(dp->d_name)) continue;
-					strcpy(tmp, dp->d_name);
-					Array_push(collections, Entry_new(full_path, kEntryDir)); // yes, collections are fake directories
-				}
-				EntryArray_sort(collections);
-				for (int i=0; i<collections->count; i++) {
-					Array_push(entries, collections->items[i]);
-				}
-				Array_free(collections); // just free the array part, entries now owns collections entries
-				closedir(dh);
+	if (hasCollections()) { // each collection is a shelf of its own, before the systems
+		dh = opendir(Paths.collectionsDir);
+		if (dh!=NULL) {
+			struct dirent *dp;
+			char* tmp;
+			char full_path[256];
+			snprintf(full_path, sizeof(full_path), "%s/", Paths.collectionsDir);
+			tmp = full_path + strlen(full_path);
+			Array* collections = Array_new();
+			while((dp = readdir(dh)) != NULL) {
+				if (hide(dp->d_name)) continue;
+				strcpy(tmp, dp->d_name);
+				Array_push(collections, Entry_new(full_path, kEntryDir)); // yes, collections are fake directories
 			}
+			EntryArray_sort(collections);
+			for (int i=0; i<collections->count; i++) {
+				Array_push(root, collections->items[i]);
+			}
+			Array_free(collections); // just free the array part, root now owns collections entries
+			closedir(dh);
 		}
 	}
 
@@ -1035,30 +1051,36 @@ static void openDirectory(char* path, int auto_launch) {
 	}
 	
 	int selected = 0;
-	int start = selected;
-	int end = 0;
 	if (top && top->entries->count>0) {
 		if (restore_depth==stack->count && top->selected==restore_relative) {
 			selected = restore_selected;
-			start = restore_start;
-			end = restore_end;
 		}
 	}
 	
 	top = Directory_new(path, selected);
-	top->start = start;
-	top->end = end ? end : ((top->entries->count<Screen.main.list.row_count) ? top->entries->count : Screen.main.list.row_count);
 
 	Array_push(stack, top);
 }
-static void closeDirectory(void) {
+static void closeDirectory(void) { // a subfolder, never the shelf
 	restore_selected = top->selected;
-	restore_start = top->start;
-	restore_end = top->end;
 	DirectoryArray_pop(stack);
 	restore_depth = stack->count;
 	top = stack->items[stack->count-1];
 	restore_relative = top->selected;
+}
+static Directory* getShelf(int index) { // of a root entry, opened the first time
+	if (!shelves[index]) {
+		Directory* root = stack->items[0];
+		Entry* entry = root->entries->items[index];
+		shelves[index] = Directory_new(entry->path, 0);
+	}
+	return shelves[index];
+}
+static void Shelf_step(int step) { // shows the shelf above or below, call with only a shelf open
+	Directory* root = stack->items[0];
+	Directory_step(root, step);
+	top = getShelf(root->selected);
+	stack->items[1] = top;
 }
 
 static void Entry_open(Entry* self) {
@@ -1136,14 +1158,7 @@ static void loadLast(void) { // call after loading root directory
 				// NOTE: strlen() is required for collated_path, '\0' wasn't reading as NULL for some reason
 				if (exactMatch(entry->path, path) || (strlen(collated_path) && prefixMatch(collated_path, entry->path)) || (prefixMatch(Paths.collectionsDir, full_path) && suffixMatch(filename, entry->path))) {
 					top->selected = i;		
-					if (i>=top->end) {
-						top->start = i;
-						top->end = top->start + Screen.main.list.row_count;
-						if (top->end>top->entries->count) {
-							top->end = top->entries->count;
-							top->start = top->end - Screen.main.list.row_count;
-						}
-					}
+					top->position = i;
 					if (last->count==0 && !exactMatch(entry->path, Paths.fauxRecentDir) && !(!exactMatch(entry->path, Paths.collectionsDir) && prefixMatch(Paths.collectionsDir, entry->path))) break; // don't show contents of auto-launch dirs
 				
 					if (entry->type==kEntryDir) {
@@ -1166,29 +1181,114 @@ static void Menu_init(void) {
 	recents = Array_new();
 
 	openDirectory(Paths.rootDir, 0);
+	Directory* root = top;
+	shelves = calloc(root->entries->count+1, sizeof(Directory*));
 	loadLast(); // restore state when available
+
+	if (stack->count==1 && root->entries->count>0) { // starts on a shelf
+		Entry* entry = root->entries->items[root->selected];
+		openDirectory(entry->path, 0);
+	}
+	if (stack->count>1) shelves[root->selected] = stack->items[1];
 }
 static void Menu_quit(void) {
 	RecentArray_free(recents);
+
+	Directory* root = stack->items[0];
+	int shelf_count = root->entries->count;
+	while (stack->count>2) DirectoryArray_pop(stack);
+	if (stack->count>1) Array_pop(stack); // the shelf, freed with the others
 	DirectoryArray_free(stack);
+	for (int i=0; i<shelf_count; i++) {
+		if (shelves[i]) Directory_free(shelves[i]);
+	}
+	free(shelves);
 }
 
 ///////////////////////////////////////
 
-static SDL_Surface* cover; // of the selected entry, NULL without one
-static char cover_path[256];
-static SDL_Surface* no_cover_icon;
-static SDL_Surface* no_cover_txt;
+// carousel, the entries of a folder as boxes turning around the selected one in the middle, Up and Down switch the shelf
+// the boxes only turn around their vertical axis, so each face is drawn column by column, without a GPU
+// the covers decode in a thread, the selected one first, until then and without one a box shows its name on gray
 
-static void Cover_init(void) {
-	no_cover_icon = GFX_loadImage("no-cover.png");
-	no_cover_txt = GFX_getText("No cover", 0, 1);
+#define kSlotCount 6 // the selected box and the ones beside it, the last slot is never drawn
+static float slot_scales[kSlotCount] = {1, 0.8, 0.68, 0.6, 0.55, 0.52};
+static float slot_dims[kSlotCount] = {1, 0.82, 0.62, 0.5, 0.42, 0.4}; // brightness
+static int slot_gaps[kSlotCount] = {0, 0, 8, 6, 6, 6}; // between the boxes, the one of the neighbours is Screen.main.carousel.gap
+static float slot_angles[kSlotCount]; // in radians, see Carousel_init()
+#define kTurn 45 // degrees the neighbours turn, the boxes further out turn towards 90
+#define kBoxScale 0.92f
+#define kReflection 0.22f // of the height of a box
+#define kLightY 0.482f // towards the light above the camera
+#define kLightZ 0.876f
+#define kLaunchZoom 220 // ms the selected box grows while the others fade
+#define kLaunchFade 420 // ms until the screen is black and the entry opens
+#define kMaxBoxes 32 // textures kept, the least recently used ones are painted again
+#define kMaxPlaced 24 // boxes on screen, of two shelves while one slides in
+#define kMaxNameLines 8
+#define kMaxFontSize 32
+
+typedef struct Shape {
+	char* tag; // in parentheses of the system folder, NULL for the other systems
+	int width; // of the box
+	int height;
+	int depth; // of the spine, 0 without one
+} Shape;
+static Shape shapes[] = {
+	{"FBA",		176,240, 0}, // arcade flyers have no spine
+	{"MAME",	176,240, 0},
+	{"GB",		208,230,36},
+	{"GBC",		208,230,36},
+	{"GBA",		208,230,36},
+	{"MGBA",	208,230,36},
+	{"SGB",		208,230,36},
+	{"FC",		176,240,40},
+	{"MD",		172,240,44},
+	{"PS",		240,212,16},
+	{"SFC",		180,240,40},
+	{NULL,		180,240,40},
+};
+static Shape* getShape(char* path) { // of the boxes of an entry's system
+	char emu_name[256];
+	getEmuName(path, emu_name);
+	Shape* shape = shapes;
+	while (shape->tag && !exactMatch(shape->tag, emu_name)) shape++;
+	return shape;
 }
-static void Cover_quit(void) {
-	if (cover) SDL_FreeSurface(cover);
-	SDL_FreeSurface(no_cover_txt);
-	SDL_FreeSurface(no_cover_icon);
-}
+
+enum {
+	kCoverWaiting, // not looked for yet
+	kCoverLoading, // in the thread
+	kCoverDone, // shown, or there is none
+};
+typedef struct Box {
+	char path[256]; // of the entry, empty while unused
+	char name[256]; // on the spine, and on the front without a cover
+	int width; // of the front, a cover keeps its own shape inside the system's box
+	int height;
+	int depth; // of the spine, 0 without one
+	uint16_t* front; // RGB565, column by column
+	uint16_t* spine; // NULL without one
+	uint16_t lid;
+	int cover; // kCover*
+	unsigned long used; // the last frame that showed or wanted it
+} Box;
+static Box boxes[kMaxBoxes];
+static unsigned long box_frame = 0;
+static TTF_Font* name_font; // on the front without a cover
+static TTF_Font* spine_fonts[kMaxFontSize]; // by size, a narrow spine needs a smaller one
+
+static pthread_t cover_thread;
+static pthread_mutex_t cover_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cover_cond = PTHREAD_COND_INITIALIZER;
+static int cover_state = 0; // 0:idle,1:requested,2:decoded
+static int cover_quit = 0;
+static char cover_box[256]; // path of the entry whose cover is requested
+static char cover_path[256];
+static int cover_width; // of the system's box, the cover fits inside
+static int cover_height;
+static SDL_Surface* cover_image; // decoded, NULL without
+static uint32_t cover_average; // its color, 0xRRGGBB
 static SDL_Surface* scaleImage(SDL_Surface* image, int width, int height) { // averages the pixels when shrinking, repeats them when growing
 	SDL_Surface* src = SDL_CreateRGBSurface(SDL_SWSURFACE, image->w, image->h, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000);
 	SDL_SetAlpha(image, 0, 0); // copy the alpha instead of blending it
@@ -1225,7 +1325,7 @@ static SDL_Surface* scaleImage(SDL_Surface* image, int width, int height) { // a
 	SDL_FreeSurface(src);
 	return dst;
 }
-static SDL_Surface* Cover_load(char* path) { // scales the shorter side to the short side of a cover, the longer one stops at the largest cover
+static SDL_Surface* loadCover(char* path, int width, int height, uint32_t* average) { // fitted into width x height, keeps its shape, NULL without one
 	if (!exists(path)) return NULL;
 	
 	SDL_Surface* image = IMG_Load(path);
@@ -1234,60 +1334,647 @@ static SDL_Surface* Cover_load(char* path) { // scales the shorter side to the s
 		return NULL;
 	}
 	
-	int max_width = Screen.main.cover.width - (2 * Screen.main.cover.inset);
-	int max_height = Screen.main.cover.height - (2 * Screen.main.cover.inset);
-	int width = Screen.main.cover.short_side;
-	int height = image->h * width / image->w;
-	if (image->w>image->h) {
-		height = Screen.main.cover.short_side;
-		width = image->w * height / image->h;
-	}
-	if (width>max_width) {
-		width = max_width;
-		height = image->h * max_width / image->w;
-	}
-	if (height>max_height) {
-		height = max_height;
-		width = image->w * max_height / image->h;
-	}
-	if (width<1) width = 1;
-	if (height<1) height = 1;
-	
-	SDL_Surface* scaled = scaleImage(image, width, height);
+	double scale = (double)width / image->w;
+	if ((double)height / image->h < scale) scale = (double)height / image->h;
+	int fitted_width = image->w * scale + 0.5;
+	int fitted_height = image->h * scale + 0.5;
+	if (fitted_width<8) fitted_width = 8;
+	if (fitted_height<8) fitted_height = 8;
+	SDL_Surface* fitted = scaleImage(image, fitted_width, fitted_height);
 	SDL_FreeSurface(image);
-	return scaled;
+
+	uint64_t a = 0, r = 0, g = 0, b = 0; // the colors weighted by their alpha
+	uint32_t* px = fitted->pixels;
+	int stride = fitted->pitch / 4;
+	for (int y=0; y<fitted->h; y++) {
+		for (int x=0; x<fitted->w; x++) {
+			uint32_t c = px[y * stride + x];
+			uint32_t alpha = c >> 24;
+			a += alpha;
+			r += ((c >> 16) & 0xff) * alpha;
+			g += ((c >> 8) & 0xff) * alpha;
+			b += (c & 0xff) * alpha;
+		}
+	}
+	*average = a ? (r / a) << 16 | (g / a) << 8 | (b / a) : 0;
+	return fitted;
 }
-static void Cover_blit(SDL_Surface* surface, Entry* entry) {
+static void* coverThread(void* arg) { // decodes the requested cover, one at a time
+	pthread_mutex_lock(&cover_mutex);
+	while (!cover_quit) {
+		if (cover_state!=1) {
+			pthread_cond_wait(&cover_cond, &cover_mutex);
+			continue;
+		}
+		char path[256];
+		strcpy(path, cover_path);
+		int width = cover_width;
+		int height = cover_height;
+		pthread_mutex_unlock(&cover_mutex);
+
+		uint32_t average = 0;
+		SDL_Surface* image = loadCover(path, width, height, &average);
+
+		pthread_mutex_lock(&cover_mutex);
+		cover_image = image;
+		cover_average = average;
+		cover_state = 2;
+	}
+	pthread_mutex_unlock(&cover_mutex);
+	return NULL;
+}
+
+static uint16_t* getColumns(SDL_Surface* canvas, int on_side) { // RGB565 column by column, on_side: a spine painted lying, its text upright, the top of the text becomes the last column
+	int width = on_side ? canvas->h : canvas->w;
+	int height = on_side ? canvas->w : canvas->h;
+	uint16_t* columns = malloc(width * height * sizeof(uint16_t));
+	uint32_t* px = canvas->pixels;
+	int stride = canvas->pitch / 4;
+	for (int u=0; u<width; u++) {
+		for (int v=0; v<height; v++) {
+			uint32_t c = on_side ? px[(canvas->h - 1 - u) * stride + v] : px[v * stride + u];
+			columns[u * height + v] = ((c >> 8) & 0xf800) | ((c >> 5) & 0x07e0) | ((c >> 3) & 0x001f);
+		}
+	}
+	return columns;
+}
+static void lightenBorder(SDL_Surface* canvas) { // a faint light edge around the front
+	uint32_t* px = canvas->pixels;
+	int stride = canvas->pitch / 4;
+	for (int y=0; y<canvas->h; y++) {
+		int step = (y==0 || y==canvas->h-1 || canvas->w<2) ? 1 : canvas->w-1; // the whole first and last row, the ends of the others
+		for (int x=0; x<canvas->w; x+=step) {
+			uint32_t c = px[y * stride + x];
+			int r = (c >> 16) & 0xff;
+			int g = (c >> 8) & 0xff;
+			int b = c & 0xff;
+			r += (255 - r) * 14 / 100;
+			g += (255 - g) * 14 / 100;
+			b += (255 - b) * 14 / 100;
+			px[y * stride + x] = r << 16 | g << 8 | b;
+		}
+	}
+}
+static int wrapName(char* name, int max_width, char lines[][256]) { // at spaces, a word wider than max_width gets a line of its own, returns the number of lines
+	char text[256];
+	strcpy(text, name);
+	int count = 1;
+	lines[0][0] = '\0';
+	char* word = text;
+	while (word) {
+		char* next = strchr(word, ' ');
+		if (next) *next++ = '\0';
+		char* line = lines[count-1];
+		char joined[256];
+		if (line[0]) snprintf(joined, sizeof(joined), "%s %s", line, word);
+		else snprintf(joined, sizeof(joined), "%s", word);
+		int width = 0;
+		TTF_SizeUTF8(name_font, joined, &width, NULL);
+		if (line[0] && width>max_width && count<kMaxNameLines) {
+			count += 1;
+			snprintf(lines[count-1], 256, "%s", word);
+		}
+		else strcpy(line, joined);
+		word = next;
+	}
+	return count;
+}
+static void paintName(SDL_Surface* canvas, char* name) { // gray, wrapped and centered
+	char lines[kMaxNameLines][256];
+	int count = wrapName(name, canvas->w - (2 * Screen.main.carousel.name_ox), lines);
+	int line_height = Screen.main.carousel.name_line_height;
+	int y = (canvas->h / 2) - (count * line_height / 2) + Screen.main.carousel.name_oy - TTF_FontAscent(name_font);
+	for (int i=0; i<count; i++) {
+		if (!lines[i][0]) continue;
+		SDL_Surface* text = TTF_RenderUTF8_Blended(name_font, lines[i], (SDL_Color){GRAY_TRIAD});
+		if (!text) continue;
+		SDL_BlitSurface(text, NULL, canvas, &(SDL_Rect){(canvas->w - text->w) / 2, y + (i * line_height)});
+		SDL_FreeSurface(text);
+	}
+}
+static TTF_Font* getSpineFont(int size) {
+	if (size<1) size = 1;
+	if (size>=kMaxFontSize) size = kMaxFontSize-1;
+	if (!spine_fonts[size]) spine_fonts[size] = GFX_openFont(size);
+	return spine_fonts[size];
+}
+static void paintSpine(SDL_Surface* canvas, char* name, SDL_Color ink) { // lying, the name runs along it, squeezed when it is too long
+	int size = canvas->h - 4;
+	if (size>Screen.main.carousel.spine_size) size = Screen.main.carousel.spine_size;
+	TTF_Font* font = getSpineFont(size);
+	int max_width = canvas->w - (2 * Screen.main.carousel.spine_oy);
+	if (!font || !name[0] || max_width<1) return;
+	
+	SDL_Surface* text = TTF_RenderUTF8_Blended(font, name, ink);
+	if (!text) return;
+	if (text->w>max_width) {
+		SDL_Surface* squeezed = scaleImage(text, max_width, text->h);
+		SDL_FreeSurface(text);
+		text = squeezed;
+	}
+	SDL_BlitSurface(text, NULL, canvas, &(SDL_Rect){Screen.main.carousel.spine_oy, (canvas->h - text->h) / 2});
+	SDL_FreeSurface(text);
+}
+static uint16_t getRGB565(uint32_t rgb) {
+	return ((rgb >> 8) & 0xf800) | ((rgb >> 5) & 0x07e0) | ((rgb >> 3) & 0x001f);
+}
+static void Box_paint(Box* self, SDL_Surface* cover, uint32_t average) { // its textures, with the colors of the cover or gray without one
+	Shape* shape = getShape(self->path);
+	self->width = cover ? cover->w : shape->width;
+	self->height = cover ? cover->h : shape->height;
+	self->depth = shape->depth;
+	if (self->front) free(self->front);
+	if (self->spine) free(self->spine);
+	self->front = NULL;
+	self->spine = NULL;
+
+	uint32_t spine_rgb = 0x1e1e1e;
+	uint32_t lid_rgb = 0x2a2a2a;
+	SDL_Color ink = {GRAY_TRIAD};
+	if (cover) { // darker than the cover, the lid a little lighter than the spine
+		int r = (((average >> 16) & 0xff) * 65 + 50) / 100;
+		int g = (((average >> 8) & 0xff) * 65 + 50) / 100;
+		int b = ((average & 0xff) * 65 + 50) / 100;
+		spine_rgb = r << 16 | g << 8 | b;
+		if ((r * 299) + (g * 587) + (b * 114) > 150000) ink = (SDL_Color){0x2b,0x21,0x18};
+		else ink = (SDL_Color){WHITE_TRIAD};
+		r += ((255 - r) * 22 + 50) / 100;
+		g += ((255 - g) * 22 + 50) / 100;
+		b += ((255 - b) * 22 + 50) / 100;
+		lid_rgb = r << 16 | g << 8 | b;
+	}
+	self->lid = getRGB565(lid_rgb);
+
+	SDL_Surface* canvas = SDL_CreateRGBSurface(SDL_SWSURFACE, self->width, self->height, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0);
+	SDL_FillRect(canvas, NULL, SDL_MapRGB(canvas->format, 0x26,0x26,0x26));
+	if (cover) SDL_BlitSurface(cover, NULL, canvas, NULL);
+	else paintName(canvas, self->name);
+	lightenBorder(canvas);
+	self->front = getColumns(canvas, 0);
+	SDL_FreeSurface(canvas);
+
+	if (self->depth>0) {
+		canvas = SDL_CreateRGBSurface(SDL_SWSURFACE, self->height, self->depth, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0);
+		SDL_FillRect(canvas, NULL, SDL_MapRGB(canvas->format, spine_rgb >> 16, (spine_rgb >> 8) & 0xff, spine_rgb & 0xff));
+		paintSpine(canvas, self->name, ink);
+		self->spine = getColumns(canvas, 1);
+		SDL_FreeSurface(canvas);
+	}
+}
+static Box* findBox(char* path) {
+	for (int i=0; i<kMaxBoxes; i++) {
+		if (boxes[i].path[0] && exactMatch(boxes[i].path, path)) return &boxes[i];
+	}
+	return NULL;
+}
+static Box* Box_new(Entry* entry) { // takes an unused box or the least recently used one, shows the name until the cover is decoded
+	Box* box = NULL;
+	for (int i=0; i<kMaxBoxes; i++) {
+		Box* candidate = &boxes[i];
+		if (!candidate->path[0]) {
+			box = candidate;
+			break;
+		}
+		if (!box || candidate->used<box->used) box = candidate;
+	}
+	
+	char* name = entry->name;
+	trimSortingMeta(&name);
+	strcpy(box->path, entry->path);
+	int i = 0;
+	for (; name[i] && i<(int)sizeof(box->name)-1; i++) box->name[i] = toupper((unsigned char)name[i]);
+	box->name[i] = '\0';
+	box->cover = kCoverWaiting;
+	box->used = box_frame;
+	Box_paint(box, NULL, 0);
+	return box;
+}
+
+typedef struct Corner {
+	float x; // on screen, from the middle of the box
+	float w; // distance from the camera
+	float k; // scale by the distance
+} Corner;
+enum {
+	kFrontLeft,
+	kFrontRight,
+	kBackLeft,
+	kBackRight,
+};
+static void getCorners(float width, float depth, float scale, float angle, Corner* corners) { // of the bottom of a box turned around its inner front edge
+	float c = cosf(angle);
+	float s = sinf(angle);
+	float px = angle>0 ? -width/2 : (angle<0 ? width/2 : 0);
+	float pz = depth/2;
+	float xs[4] = {-width/2, width/2, -width/2, width/2};
+	float zs[4] = {depth/2, depth/2, -depth/2, -depth/2};
+	for (int i=0; i<4; i++) {
+		float ux = xs[i] - px;
+		float uz = zs[i] - pz;
+		float xr = px + (ux * c) + (uz * s);
+		float zr = pz - (ux * s) + (uz * c);
+		corners[i].w = Screen.main.carousel.perspective - zr;
+		corners[i].k = Screen.main.carousel.perspective / corners[i].w;
+		corners[i].x = scale * xr * corners[i].k;
+	}
+}
+static void getExtents(float width, float depth, float scale, float angle, float* left, float* right) { // of a box on screen, from its middle
+	Corner corners[4];
+	getCorners(width, depth, scale, angle, corners);
+	*left = *right = corners[0].x;
+	for (int i=1; i<4; i++) {
+		if (corners[i].x<*left) *left = corners[i].x;
+		if (corners[i].x>*right) *right = corners[i].x;
+	}
+}
+static inline uint16_t shade(uint16_t c, int brightness) { // 256 keeps the color
+	int r = ((c >> 11) * brightness) >> 8;
+	int g = (((c >> 5) & 63) * brightness) >> 8;
+	int b = ((c & 31) * brightness) >> 8;
+	if (r>31) r = 31;
+	if (g>63) g = 63;
+	if (b>31) b = 31;
+	return (r << 11) | (g << 5) | b;
+}
+static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int th, Corner* a, Corner* b, float horizon, float scale, float camera, int brightness, int edge) { // column by column from corner a (u=0) to b (u=tw) and its reflection, edge=1:bright at a,2:bright at b
+	float span = b->x - a->x;
+	if (fabsf(span)<0.01f) return;
+	float iwa = 1 / a->w;
+	float iwb = 1 / b->w;
+	float yta = horizon + (scale * (camera - th) * a->k);
+	float yba = horizon + (scale * camera * a->k);
+	float ytb = horizon + (scale * (camera - th) * b->k);
+	float ybb = horizon + (scale * camera * b->k);
+	int x0 = ceilf(fminf(a->x, b->x) - 0.5f);
+	int x1 = ceilf(fmaxf(a->x, b->x) - 0.5f);
+	if (x0<0) x0 = 0;
+	if (x1>Screen.width) x1 = Screen.width;
+	float aspan = fabsf(span);
+	int edge_brightness = (int)((brightness * 1.45f) + 0.5f) + 24;
+	for (int x=x0; x<x1; x++) {
+		float t = (x + 0.5f - a->x) / span;
+		if (t<0 || t>1) continue;
+		float iw = iwa + ((iwb - iwa) * t);
+		int u = tw * iwb * t / iw; // perspective correct
+		if (u>=tw) u = tw-1;
+		float yt = yta + ((ytb - yta) * t);
+		float yb = yba + ((ybb - yba) * t);
+		float height = yb - yt;
+		if (height<=0) continue;
+		int bright = brightness;
+		if ((edge==1 && t*aspan<1) || (edge==2 && (1-t)*aspan<1)) bright = edge_brightness;
+		uint16_t* column = texture + (u * th);
+		float vs = th / height;
+		int y0 = ceilf(yt - 0.5f);
+		int y1 = ceilf(yb - 0.5f);
+		if (y0<0) y0 = 0;
+		if (y1>Screen.height) y1 = Screen.height;
+		for (int y=y0; y<y1; y++) {
+			int v = (y + 0.5f - yt) * vs;
+			if (v>=th) v = th-1;
+			pixels[(y * pitch) + x] = shade(column[v], bright);
+		}
+
+		// mirrored under the box, darker towards the floor
+		int r0 = ceilf(yb - 0.5f);
+		int r1 = ceilf(yb + (height * kReflection) - 0.5f);
+		if (r0<0) r0 = 0;
+		if (r1>Screen.height) r1 = Screen.height;
+		for (int y=r0; y<r1; y++) {
+			float d = (y + 0.5f - yb) / height;
+			int v = th - 1 - (int)(d * th);
+			if (v<0) v = 0;
+			int reflection_brightness = brightness * 0.32f * (1 - (d / kReflection));
+			if (reflection_brightness<0) reflection_brightness = 0;
+			pixels[(y * pitch) + x] = shade(column[v], reflection_brightness);
+		}
+	}
+}
+static void blitLid(uint16_t* pixels, int pitch, float* xs, float* ys, uint16_t color) { // filled column by column between the edges of the quad
+	float min_x = xs[0];
+	float max_x = xs[0];
+	for (int i=1; i<4; i++) {
+		if (xs[i]<min_x) min_x = xs[i];
+		if (xs[i]>max_x) max_x = xs[i];
+	}
+	int x0 = ceilf(min_x - 0.5f);
+	int x1 = ceilf(max_x - 0.5f);
+	if (x0<0) x0 = 0;
+	if (x1>Screen.width) x1 = Screen.width;
+	for (int x=x0; x<x1; x++) {
+		float xc = x + 0.5f;
+		float lo = 1e9f;
+		float hi = -1e9f;
+		for (int i=0; i<4; i++) {
+			int j = (i + 1) % 4;
+			if (fabsf(xs[j] - xs[i])<1e-6f || xc<fminf(xs[i], xs[j]) || xc>fmaxf(xs[i], xs[j])) continue;
+			float y = ys[i] + ((ys[j] - ys[i]) * (xc - xs[i]) / (xs[j] - xs[i]));
+			if (y<lo) lo = y;
+			if (y>hi) hi = y;
+		}
+		if (lo>hi) continue;
+		int y0 = ceilf(lo - 0.5f);
+		int y1 = ceilf(hi - 0.5f);
+		if (y0<0) y0 = 0;
+		if (y1>Screen.height) y1 = Screen.height;
+		for (int y=y0; y<y1; y++) {
+			pixels[(y * pitch) + x] = color;
+		}
+	}
+}
+static float getLight(float ny, float nz) { // of a face by its normal, the light comes from above the camera
+	float d = (ny * kLightY) + (nz * kLightZ);
+	return 0.3f + (0.7f * (d>0 ? d : 0));
+}
+
+typedef struct Placed { // a box where it stands this frame
+	Box* box;
+	float distance; // from the selected slot, the farthest are drawn first
+	float scale;
+	float angle;
+	float x; // of its middle
+	float floor_y;
+	float dim;
+} Placed;
+static int getBrightness(float light, float dim) {
+	return (256 * light * dim) + 0.5f;
+}
+static void blitBox(uint16_t* pixels, int pitch, Placed* placed) {
+	Box* box = placed->box;
+	float camera = box->height + Screen.main.carousel.lid; // above the floor, so the lid shows
+	float horizon = placed->floor_y - (placed->scale * camera);
+	Corner corners[4];
+	getCorners(box->width, box->depth, placed->scale, placed->angle, corners);
+	for (int i=0; i<4; i++) {
+		corners[i].x += placed->x;
+	}
+	float c = cosf(placed->angle);
+	float s = sinf(placed->angle);
+
+	if (box->depth>0) {
+		int order[4] = {kFrontLeft, kFrontRight, kBackRight, kBackLeft};
+		float xs[4];
+		float ys[4];
+		for (int i=0; i<4; i++) {
+			Corner* corner = &corners[order[i]];
+			xs[i] = corner->x;
+			ys[i] = horizon + (placed->scale * (camera - box->height) * corner->k);
+		}
+		blitLid(pixels, pitch, xs, ys, shade(box->lid, getBrightness(getLight(1, 0), placed->dim)));
+	}
+	if (box->depth>0 && placed->angle>0.0001f) {
+		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kBackLeft], &corners[kFrontLeft], horizon, placed->scale, camera, getBrightness(getLight(0, s) * 0.85f, placed->dim), 2);
+	}
+	if (box->depth>0 && placed->angle<-0.0001f) {
+		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kFrontRight], &corners[kBackRight], horizon, placed->scale, camera, getBrightness(getLight(0, -s) * 0.85f, placed->dim), 1);
+	}
+	int edge = placed->angle>0.0001f ? 1 : (placed->angle<-0.0001f ? 2 : 0); // the corner towards the middle
+	blitFace(pixels, pitch, box->front, box->width, box->height, &corners[kFrontLeft], &corners[kFrontRight], horizon, placed->scale, camera, getBrightness(getLight(0, c), placed->dim), edge);
+}
+
+static float lerp(float a, float b, float f) {
+	return a + ((b - a) * f);
+}
+static int placeShelf(Directory* dir, float oy, float zoom, Placed* placed, int count) { // adds the boxes that show, oy: a shelf sliding in from above or below, zoom: of the launch
+	int total = dir->entries->count;
+	if (!total) return count;
+	if (!dir->box_width) { // the widest box and spine, the slots are spaced by them
+		for (int i=0; i<total; i++) {
+			Entry* entry = dir->entries->items[i];
+			Shape* shape = getShape(entry->path);
+			if (shape->width>dir->box_width) dir->box_width = shape->width;
+			if (shape->depth>dir->box_depth) dir->box_depth = shape->depth;
+		}
+	}
+	
+	float offsets[kSlotCount]; // of the slots from the middle of the screen
+	float left, right, prior_right;
+	getExtents(dir->box_width, dir->box_depth, slot_scales[0] * kBoxScale, 0, &left, &prior_right);
+	offsets[0] = 0;
+	for (int k=1; k<kSlotCount; k++) {
+		getExtents(dir->box_width, dir->box_depth, slot_scales[k] * kBoxScale, slot_angles[k], &left, &right);
+		int gap = k==1 ? Screen.main.carousel.gap : slot_gaps[k];
+		offsets[k] = offsets[k-1] + prior_right - left + gap;
+		if (k==2) { // three boxes show, the next one waits just past the screen edge
+			float edge = (Screen.width / 2) - left + Screen.main.carousel.edge_ox;
+			if (offsets[k]<edge) offsets[k] = edge;
+		}
+		prior_right = right;
+	}
+
+	int window = total<=12 ? total : 12; // the entries around the selected one
+	int first = total<=12 ? 0 : (int)floor(dir->position) - 5;
+	for (int j=0; j<window && count<kMaxPlaced; j++) {
+		int i = (((first + j) % total) + total) % total;
+		double o = fmod(i - dir->position, total);
+		if (o<0) o += total;
+		if (o>=total/2.0) o -= total;
+		float a = fabs(o);
+		if (a>=kSlotCount-1) continue;
+		int k = a;
+		float f = a - k;
+		int sign = o>0 ? 1 : (o<0 ? -1 : 0);
+		float scale = lerp(slot_scales[k], slot_scales[k+1], f) * kBoxScale;
+		float dim = lerp(slot_dims[k], slot_dims[k+1], f);
+		if (zoom>0) {
+			if (dir==top && i==top->selected) scale *= 1 + (0.08f * zoom);
+			else dim *= 1 - zoom;
+		}
+		float angle = sign * lerp(slot_angles[k], slot_angles[k+1], f);
+		float x = (Screen.width / 2) + (sign * lerp(offsets[k], offsets[k+1], f));
+
+		Entry* entry = dir->entries->items[i];
+		Box* box = findBox(entry->path);
+		Shape* shape = getShape(entry->path);
+		int width = box ? box->width : shape->width;
+		int height = box ? box->height : shape->height;
+		getExtents(width, shape->depth, scale, angle, &left, &right);
+		if (x+left>Screen.width || x+right<0) continue;
+		float lift = a<1 ? Screen.main.carousel.lift * (1 - a) : 0;
+		float floor_y = Screen.main.carousel.floor_y - lift + oy;
+		if (floor_y - (height * scale * 1.3f) > Screen.height || floor_y + (height * scale * kReflection) < 0) continue;
+
+		if (!box) box = Box_new(entry);
+		box->used = box_frame;
+		placed[count++] = (Placed){box, a, scale, angle, x, floor_y, dim>0 ? dim : 0};
+	}
+	return count;
+}
+static int Placed_compare(const void* a, const void* b) {
+	float da = ((Placed*)a)->distance;
+	float db = ((Placed*)b)->distance;
+	return da<db ? 1 : (da>db ? -1 : 0);
+}
+static void Carousel_blit(SDL_Surface* surface, float zoom) { // the boxes and the name of the selected one, of both shelves while one slides in, zoom: of the launch
+	Directory* dirs[2];
+	float oys[2];
+	int dir_count = 0;
+	if (stack->count==2) {
+		Directory* root = stack->items[0];
+		int total = root->entries->count;
+		for (int j=0; j<total && dir_count<2; j++) {
+			double v = fmod(j - root->position, total);
+			if (v<0) v += total;
+			if (v>=total/2.0) v -= total;
+			if (fabs(v)>=1) continue;
+			dirs[dir_count] = getShelf(j);
+			oys[dir_count] = v * Screen.height;
+			dir_count += 1;
+		}
+	}
+	else {
+		dirs[dir_count] = top;
+		oys[dir_count] = 0;
+		dir_count += 1;
+	}
+
+	box_frame += 1;
+	Placed placed[kMaxPlaced];
+	int count = 0;
+	for (int i=0; i<dir_count; i++) {
+		count = placeShelf(dirs[i], oys[i], zoom, placed, count);
+	}
+	qsort(placed, count, sizeof(Placed), Placed_compare); // the nearer boxes cover the farther ones
+
+	if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
+	for (int i=0; i<count; i++) {
+		blitBox(surface->pixels, surface->pitch / 2, &placed[i]);
+	}
+	if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
+
+	for (int i=0; i<dir_count; i++) {
+		Directory* dir = dirs[i];
+		if (!dir->entries->count) continue;
+		Entry* entry = dir->entries->items[dir->selected];
+		char* name = entry->unique ? entry->unique : entry->name;
+		trimSortingMeta(&name);
+		SDL_Surface* text = GFX_getText(name, 2, 0);
+		if (!text) continue;
+		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){(Screen.width - text->w) / 2, floorf(Screen.main.carousel.title_y + oys[i] + 0.5f)});
+		SDL_FreeSurface(text);
+	}
+}
+static void Carousel_fade(SDL_Surface* surface, float amount) { // the whole screen towards black, 1 is black
+	int brightness = 256 * (1 - amount);
+	if (brightness<0) brightness = 0;
+	if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
+	for (int y=0; y<surface->h; y++) {
+		uint16_t* row = (uint16_t*)((uint8_t*)surface->pixels + (y * surface->pitch));
+		for (int x=0; x<surface->w; x++) {
+			row[x] = shade(row[x], brightness);
+		}
+	}
+	if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
+}
+static int Carousel_turn(double dt) { // all shelves and the open subfolder, returns 1 while one moves
+	Directory* root = stack->items[0];
+	int moving = Directory_turn(root, dt);
+	for (int i=0; i<root->entries->count; i++) {
+		if (shelves[i] && Directory_turn(shelves[i], dt)) moving = 1;
+	}
+	if (stack->count>2 && Directory_turn(top, dt)) moving = 1;
+	return moving;
+}
+static int Carousel_load(void) { // takes a decoded cover and requests the next one, returns 1 when a box changed
+	pthread_mutex_lock(&cover_mutex);
+	int state = cover_state;
+	SDL_Surface* image = cover_image;
+	uint32_t average = cover_average;
 	char path[256];
-	getCoverPath(entry, path);
-	if (!exactMatch(path, cover_path)) {
-		if (cover) SDL_FreeSurface(cover);
-		cover = Cover_load(path);
-		strcpy(cover_path, path);
+	strcpy(path, cover_box);
+	if (state==2) {
+		cover_state = 0;
+		cover_image = NULL;
 	}
-	
-	int inset = Screen.main.cover.inset;
-	int width = (cover ? cover->w : Screen.main.cover.short_side) + (2 * inset); // without one, as large as a square cover
-	int height = (cover ? cover->h : Screen.main.cover.short_side) + (2 * inset);
-	int x = Screen.main.cover.x + Screen.main.cover.width - width;
-	int y = Screen.main.cover.y;
-	GFX_blitWindow(surface, x, y, width, height, 2);
-	if (cover) {
-		SDL_BlitSurface(cover, NULL, surface, &(SDL_Rect){x+inset,y+inset});
-		return;
+	pthread_mutex_unlock(&cover_mutex);
+
+	int changed = 0;
+	if (state==2) {
+		Box* box = findBox(path);
+		if (box) { // still kept
+			if (image) {
+				Box_paint(box, image, average);
+				changed = 1;
+			}
+			box->cover = kCoverDone;
+		}
+		if (image) SDL_FreeSurface(image);
 	}
-	
-	GFX_blitWindow(surface, x+inset, y+inset, width-(2*inset), height-(2*inset), 0);
-	int content_height = no_cover_icon->h + Screen.main.cover.oy + no_cover_txt->h;
-	int oy = y + (height - content_height) / 2;
-	SDL_BlitSurface(no_cover_icon, NULL, surface, &(SDL_Rect){x+(width-no_cover_icon->w)/2,oy});
-	SDL_BlitSurface(no_cover_txt, NULL, surface, &(SDL_Rect){x+(width-no_cover_txt->w)/2,oy+no_cover_icon->h+Screen.main.cover.oy});
+	else if (state==1) return changed; // the thread is busy
+
+	// the selected entry first, then its neighbours, then the selected ones of the shelves above and below
+	Entry* wanted[7];
+	int count = 0;
+	int total = top->entries->count;
+	int steps[5] = {0, 1, -1, 2, -2};
+	for (int i=0; i<5 && i<total; i++) {
+		wanted[count++] = top->entries->items[(((top->selected + steps[i]) % total) + total) % total];
+	}
+	if (stack->count==2) {
+		Directory* root = stack->items[0];
+		int shelf_count = root->entries->count;
+		for (int i=0; i<2 && shelf_count>1; i++) {
+			int index = (((root->selected + (i ? -1 : 1)) % shelf_count) + shelf_count) % shelf_count;
+			Directory* shelf = shelves[index];
+			if (shelf && shelf->entries->count) wanted[count++] = shelf->entries->items[shelf->selected];
+		}
+	}
+
+	for (int i=0; i<count; i++) {
+		Entry* entry = wanted[i];
+		Box* box = findBox(entry->path);
+		if (!box) box = Box_new(entry);
+		box->used = box_frame;
+		if (box->cover!=kCoverWaiting) continue;
+
+		Shape* shape = getShape(entry->path);
+		pthread_mutex_lock(&cover_mutex);
+		strcpy(cover_box, entry->path);
+		getCoverPath(entry, cover_path);
+		cover_width = shape->width;
+		cover_height = shape->height;
+		cover_state = 1;
+		pthread_cond_signal(&cover_cond);
+		pthread_mutex_unlock(&cover_mutex);
+		box->cover = kCoverLoading;
+		break;
+	}
+	return changed;
 }
-static int getListWidth(Directory* dir) { // leaves room for the cover
-	int width = Screen.width - (2 * Screen.main.list.x);
-	int cover_width = Screen.main.cover.x - Screen.main.cover.ox - Screen.main.list.x;
-	if (dir->has_covers && width>cover_width) width = cover_width;
-	return width;
+static int isLaunchable(Entry* entry) { // opens a game rather than a folder, like openDirectory()
+	if (entry->type!=kEntryDir) return 1;
+	char auto_path[256];
+	if (hasCue(entry->path, auto_path)) return 1;
+	char* tmp = strrchr(auto_path, '.') + 1; // extension
+	strcpy(tmp, "m3u"); // replace with m3u
+	char disc_path[256];
+	return exists(auto_path) && getFirstDisc(auto_path, disc_path);
+}
+
+static void Carousel_init(void) {
+	for (int k=0; k<kSlotCount; k++) {
+		float degrees = k==0 ? 0 : 90 - ((90 - kTurn) * powf(0.45f, k-1));
+		slot_angles[k] = degrees * M_PI / 180;
+	}
+	name_font = GFX_openFont(Screen.font.medium_size);
+	pthread_create(&cover_thread, NULL, &coverThread, NULL);
+}
+static void Carousel_quit(void) {
+	pthread_mutex_lock(&cover_mutex);
+	cover_quit = 1;
+	pthread_cond_signal(&cover_cond);
+	pthread_mutex_unlock(&cover_mutex);
+	pthread_join(cover_thread, NULL);
+	if (cover_image) SDL_FreeSurface(cover_image);
+
+	for (int i=0; i<kMaxBoxes; i++) {
+		if (boxes[i].front) free(boxes[i].front);
+		if (boxes[i].spine) free(boxes[i].spine);
+	}
+	TTF_CloseFont(name_font);
+	for (int i=0; i<kMaxFontSize; i++) {
+		if (spine_fonts[i]) TTF_CloseFont(spine_fonts[i]);
+	}
 }
 
 ///////////////////////////////////////
@@ -1647,11 +2334,11 @@ static void Settings_quit(void) {
 }
 
 static void blitTitle(SDL_Surface* surface, char* name, int group_width) { // like in the in-game menu, ends at the group at the top right
-	SDL_Surface* title = GFX_getText(name, 2, 0);
+	SDL_Surface* title = GFX_getText(name, 3, 0);
 	int max_width = Screen.width - (2 * Screen.group.padding) - group_width - (2 * Screen.menu.title.ox);
 	int title_width = title->w<max_width ? title->w : max_width;
 	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), Screen.group.padding, Screen.group.padding, title_width + (2 * Screen.menu.title.ox));
-	SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, surface, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+Screen.menu.title.oy});
+	SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, surface, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+(Screen.group.size-title->h)/2});
 	SDL_FreeSurface(title);
 }
 static void blitBar(SDL_Surface* surface, int x, int y, int value, int min_value, int max_value, int selected) {
@@ -1878,7 +2565,7 @@ int main (int argc, char *argv[]) {
 	
 	GFX_init();
 	GFX_ready();
-	Cover_init();
+	Carousel_init();
 	Settings_init();
 	
 	Menu_init();
@@ -1901,12 +2588,14 @@ int main (int argc, char *argv[]) {
 	unsigned long wifi_start = 0;
 	int wifi_state = -1;
 	int group_width = 0; // of the pill at the top right, the first row ends there
+	unsigned long launch_start = 0; // of the launch animation, 0 without
+	unsigned long prior_frame_start = SDL_GetTicks();
+	Entry* resume_entry = NULL; // the hint shows whether it resumes
 	while (!quit) {
 		unsigned long frame_start = SDL_GetTicks();
 		
 		Input_poll();
 			
-		int selected = top->selected;
 		int total = top->entries->count;
 		
 		if (page!=kPageGames && Input_justReleased(kButtonMenu) && show_setting == 0) {
@@ -2040,6 +2729,13 @@ int main (int argc, char *argv[]) {
 				dirty = 1;
 			}
 		}
+		else if (launch_start) { // the selected box zooms, then the screen fades to black and it opens
+			if (frame_start-launch_start>=kLaunchFade) {
+				Entry_open(top->entries->items[top->selected]);
+				if (!quit) launch_start = 0; // eg. an m3u without discs opens as a folder
+			}
+			dirty = 1;
+		}
 		else {
 			if (Input_justReleased(kButtonMenu) && show_setting == 0) {
 				page = kPageSettings;
@@ -2048,125 +2744,63 @@ int main (int argc, char *argv[]) {
 				dirty = 1;
 			}
 			
-			if (total>0) {
-				if (Input_justRepeated(kButtonUp)) {
-					selected -= 1;
-					if (selected<0) {
-						selected = total-1;
-						int start = total - Screen.main.list.row_count;
-						top->start = (start<0) ? 0 : start;
-						top->end = total;
-					}
-					else if (selected<top->start) {
-						top->start -= 1;
-						top->end -= 1;
-					}
-				}
-				else if (Input_justRepeated(kButtonDown)) {
-					selected += 1;
-					if (selected>=total) {
-						selected = 0;
-						top->start = 0;
-						top->end = (total<Screen.main.list.row_count) ? total : Screen.main.list.row_count;
-					}
-					else if (selected>=top->end) {
-						top->start += 1;
-						top->end += 1;
-					}
-				}
-				if (Input_justRepeated(kButtonLeft)) {
-					selected -= Screen.main.list.row_count;
-					if (selected<0) {
-						selected = 0;
-						top->start = 0;
-						top->end = (total<Screen.main.list.row_count) ? total : Screen.main.list.row_count;
-					}
-					else if (selected<top->start) {
-						top->start -= Screen.main.list.row_count;
-						if (top->start<0) top->start = 0;
-						top->end = top->start + Screen.main.list.row_count;
-					}
-				}
-				else if (Input_justRepeated(kButtonRight)) {
-					selected += Screen.main.list.row_count;
-					if (selected>=total) {
-						selected = total-1;
-						int start = total - Screen.main.list.row_count;
-						top->start = (start<0) ? 0 : start;
-						top->end = total;
-					}
-					else if (selected>=top->end) {
-						top->end += Screen.main.list.row_count;
-						if (top->end>total) top->end = total;
-						top->start = top->end - Screen.main.list.row_count;
-					}
-				}
+			if (stack->count==2 && ((Directory*)stack->items[0])->entries->count>1) { // only a shelf open, switches it
+				if (Input_justRepeated(kButtonUp)) Shelf_step(-1);
+				else if (Input_justRepeated(kButtonDown)) Shelf_step(1);
+				total = top->entries->count;
+			}
+
+			if (total>1) {
+				if (Input_justRepeated(kButtonLeft)) Directory_step(top, -1);
+				else if (Input_justRepeated(kButtonRight)) Directory_step(top, 1);
 			}
 			
 			if (total>0 && !Input_isPressed(kButtonStart) && !Input_isPressed(kButtonSelect)) { // an empty folder has no entry to jump from
 				if (Input_justRepeated(kButtonL)) { // previous alpha
-					Entry* entry = top->entries->items[selected];
+					Entry* entry = top->entries->items[top->selected];
 					int i = entry->alpha-1;
-					if (i>=0) {
-						selected = top->alphas->items[i];
-						if (total>Screen.main.list.row_count) {
-							top->start = selected;
-							top->end = top->start + Screen.main.list.row_count;
-							if (top->end>total) top->end = total;
-							top->start = top->end - Screen.main.list.row_count;
-						}
-					}
+					if (i>=0) Directory_jump(top, top->alphas->items[i]);
 				}
 				else if (Input_justRepeated(kButtonR)) { // next alpha
-					Entry* entry = top->entries->items[selected];
+					Entry* entry = top->entries->items[top->selected];
 					int i = entry->alpha+1;
-					if (i<top->alphas->count) {
-						selected = top->alphas->items[i];
-						if (total>Screen.main.list.row_count) {
-							top->start = selected;
-							top->end = top->start + Screen.main.list.row_count;
-							if (top->end>total) top->end = total;
-							top->start = top->end - Screen.main.list.row_count;
-						}
-					}
+					if (i<top->alphas->count) Directory_jump(top, top->alphas->items[i]);
 				}
-			}
-
-			if (selected!=top->selected) {
-				top->selected = selected;
-				dirty = 1;
-			}
-
-			if (dirty && total>0){
-				readyResume(top->entries->items[top->selected]);
 			}
 
 			if (total>0 && Input_justReleased(kButtonResume)) {
 				if (can_resume) {
 					should_resume = 1;
-					Entry_open(top->entries->items[top->selected]);
+					launch_start = frame_start;
 					dirty = 1;
 				}
 			}
 			else if (total>0 && Input_justPressed(kButtonA)) {
-				Entry_open(top->entries->items[top->selected]);
-				total = top->entries->count;
+				Entry* entry = top->entries->items[top->selected];
+				if (isLaunchable(entry)) launch_start = frame_start;
+				else Entry_open(entry);
 				dirty = 1;
-	
-				if (total>0) {
-					readyResume(top->entries->items[top->selected]);
-				}
 			}
-			else if (Input_justPressed(kButtonB) && stack->count>1) {
+			else if (Input_justPressed(kButtonB) && stack->count>2) {
 				closeDirectory();
-				total = top->entries->count;
 				dirty = 1;
-				// can_resume = 0;
-				if (total>0) {
-					readyResume(top->entries->items[top->selected]);
-				}
+			}
+			total = top->entries->count;
+	
+			Entry* entry = total>0 ? top->entries->items[top->selected] : NULL;
+			if (entry!=resume_entry) {
+				resume_entry = entry;
+				if (entry) readyResume(entry);
+				else can_resume = 0;
+				dirty = 1;
 			}
 		}
+
+		double dt = (frame_start - prior_frame_start) / 1000.0;
+		if (dt>0.05) dt = 0.05; // eg. after sleep
+		prior_frame_start = frame_start;
+		if (Carousel_turn(dt)) dirty = 1;
+		if (page==kPageGames && !launch_start && Carousel_load()) dirty = 1;
 
 		unsigned long now = SDL_GetTicks();
 		if (Input_anyPressed()) cancel_start = now;
@@ -2227,7 +2861,6 @@ int main (int argc, char *argv[]) {
 			dirty = 1;
 		}
 
-		int was_dirty = dirty; // dirty list (not including settings/battery)
 		if (charge_changed) dirty = 1;
 
 		int old_setting = show_setting;
@@ -2267,6 +2900,16 @@ int main (int argc, char *argv[]) {
 		if (dirty) {
 			SDL_FillRect(screen, NULL, 0);
 
+			if (page==kPageGames) { // under the pills, a shelf sliding in passes below them
+				float zoom = 0;
+				if (launch_start) {
+					float progress = (now - launch_start) / (float)kLaunchZoom;
+					if (progress>1) progress = 1;
+					zoom = progress * progress * (3 - (2 * progress));
+				}
+				Carousel_blit(screen, zoom);
+			}
+
 			if (show_setting) {
 				group_width = GFX_blitSettingsGroup(screen, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
 			}
@@ -2286,19 +2929,10 @@ int main (int argc, char *argv[]) {
 				Password_blit(screen, group_width);
 			}
 			else {
-				blitTitle(screen, stack->count>1 ? top->name : "Systems", group_width);
-				if (total>0) {
-					int selected_row = top->selected - top->start;
-					for (int i=top->start,j=0; i<top->end; i++,j++) {
-						Entry* entry = top->entries->items[i];
-						int available_width = getListWidth(top);
-						GFX_blitMenu(screen, entry->name, entry->path, entry->unique, j, selected_row, available_width);
-					}
-					if (top->has_covers) Cover_blit(screen, top->entries->items[top->selected]);
-				}
-				else {
-					GFX_blitBodyCopy(screen, "Empty folder", 0,0,Screen.width,Screen.height);
-				}
+				char* name = stack->count>1 ? top->name : "Systems";
+				trimSortingMeta(&name);
+				blitTitle(screen, name, group_width);
+				if (total==0) GFX_blitBodyCopy(screen, "Empty folder", 0,0,Screen.width,Screen.height);
 			}
 
 			if (page==kPagePassword) {
@@ -2337,24 +2971,20 @@ int main (int argc, char *argv[]) {
 				GFX_blitButtonGroup(screen, (char*[]){ "B",password[0] ? "DELETE" : "BACK", "START","OK", NULL }, 1);
 			}
 			else if (total==0) {
-				if (stack->count>1) {
+				if (stack->count>2) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
 				}
 			}
-			else if (stack->count>1) {
+			else if (stack->count>2) {
 				GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
 			}
 			else {
 				GFX_blitButtonGroup(screen, (char*[]){ "A","OPEN", NULL }, 1);
 			}
-		}
 
-		// scroll long names
-		if (total>0 && page==kPageGames) {
-			int selected_row = top->selected - top->start;
-			Entry* entry = top->entries->items[top->selected];
-			int available_width = getListWidth(top);
-			if (GFX_scrollMenu(screen, entry->name, entry->path, entry->unique, selected_row, top->selected, was_dirty, dirty, available_width)) dirty = 1;
+			if (launch_start && now-launch_start>kLaunchZoom) { // fades to black
+				Carousel_fade(screen, (now - launch_start - kLaunchZoom) / (float)(kLaunchFade - kLaunchZoom));
+			}
 		}
 
 		if (dirty) {
@@ -2372,7 +3002,7 @@ int main (int argc, char *argv[]) {
 
 	Menu_quit();
 	Settings_quit();
-	Cover_quit();
+	Carousel_quit();
 	GFX_quit();
 
 	SDL_Quit();

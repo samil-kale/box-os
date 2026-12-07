@@ -384,7 +384,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	GFX_blitWindow(cache, Screen.menu.window.x, Screen.menu.window.y, Screen.menu.window.width, Screen.menu.window.height, 2);
 	
 	// its pill ends at the group at the top right, which changes width
-	SDL_Surface* title = GFX_getText(rom_name, 2, 0);
+	SDL_Surface* title = GFX_getText(rom_name, 3, 0);
 	
 	Input_reset();
 	
@@ -656,7 +656,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			int max_width = Screen.width - (2 * Screen.group.padding) - group_width - (2 * Screen.menu.title.ox);
 			int title_width = title->w<max_width ? title->w : max_width;
 			GFX_blitPillShape(screen, pill_dark_gray, dark_gray_rgb, Screen.group.padding, Screen.group.padding, title_width + (2 * Screen.menu.title.ox));
-			SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, screen, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+Screen.menu.title.oy});
+			SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, screen, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+(Screen.group.size-title->h)/2});
 			
 			// list
 			for (int i=0; i<kItemCount; i++) {

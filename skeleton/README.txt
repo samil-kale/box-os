@@ -68,7 +68,7 @@ Included in this zip is a Roms folder containing folders for each console tiny-u
 
 You should probably preload these folders with roms and copy each one to the Roms folder on your SD card before installing. Or not, I'm not the boss of you.
 
-When one or more folder share the same display name (eg. "Game Boy Advance (GBA)" and "Game Boy Advance (MGBA)") they will be combined into a single menu item containing the roms from both folders (continuing the previous example, "Game Boy Advance"). This allows opening specific roms with an alternate pak.
+When one or more folder share the same display name (eg. "Game Boy Advance (GBA)" and "Game Boy Advance (MGBA)") they will be combined into a single shelf containing the roms from both folders (continuing the previous example, "Game Boy Advance"). This allows opening specific roms with an alternate pak.
 
 ----------------------------------------
 Bios
@@ -112,7 +112,7 @@ tiny-ui also reportedly supports chd files and official pbp files (multi-disc pb
 ----------------------------------------
 Collections
 
-A collection is just a text file containing an ordered list of full paths to rom, cue, or m3u files. These text files live in the Collections folder at the root of your SD card, eg. "/Collections/Metroid series.txt" might look like this:
+A collection is just a text file containing an ordered list of full paths to rom, cue, or m3u files. These text files live in the Collections folder at the root of your SD card and each one is a shelf of its own, between Recently Played and the systems, eg. "/Collections/Metroid series.txt" might look like this:
 
   /Roms/GBA/Metroid Zero Mission.gba
   /Roms/GB/Metroid II.gb
@@ -122,12 +122,12 @@ A collection is just a text file containing an ordered list of full paths to rom
 ----------------------------------------
 Cover art
 
-Place a png with the same name as the rom (without its extension) in an "imgs" folder next to your roms and tiny-ui shows it beside the list when the game is selected, eg.
+Place a png with the same name as the rom (without its extension) in an "imgs" folder next to your roms and tiny-ui shows it on the front of the game's box, eg.
 
   /Roms/Game Boy (GB)/Tobu Tobu Girl.gb
   /Roms/Game Boy (GB)/imgs/Tobu Tobu Girl.png
 
-For a disc-based game in its own folder the png is named after the folder. Covers of any size and shape are scaled until their shorter side is 200 pixels, so images about that size load fastest. The imgs folder is hidden in the lists and games without a cover in a folder that has one show a placeholder.
+For a disc-based game in its own folder the png is named after the folder. A cover keeps its shape and is scaled to fit the box of its system, eg. 208x230 pixels for Game Boy Advance or 240x212 for PlayStation, so images about that size load fastest. The imgs folder is hidden and games without a cover show their name on a gray box.
 
 ----------------------------------------
 Advanced
