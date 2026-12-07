@@ -20,4 +20,4 @@ if [ $(stat -c%s "$ROM") -gt 50000000 ] ; then
 	confirm only
 fi
 
-picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" NONE FULL &> "$LOGS_PATH/$EMU_TAG.txt"
+picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" NONE FULL > "$LOGS_PATH/$EMU_TAG.txt" 2>&1

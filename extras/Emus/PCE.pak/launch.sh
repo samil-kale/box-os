@@ -13,4 +13,4 @@ mkdir -p "$SAVES_PATH/$EMU_TAG"
 HOME="$USERDATA_PATH"
 cd "$HOME"
 echo "$PERF_LEVEL" > "$CPU_PATH"
-picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" SCANLINE &> "$LOGS_PATH/$EMU_TAG.txt"
+picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" SCANLINE > "$LOGS_PATH/$EMU_TAG.txt" 2>&1

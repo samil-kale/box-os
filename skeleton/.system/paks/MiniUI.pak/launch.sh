@@ -92,7 +92,7 @@ export CPU_PATH=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 while [ -f "$EXEC_PATH" ]; do
 	echo ondemand > "$CPU_PATH"
 
-	./MiniUI &> "$LOGS_PATH/MiniUI.txt"
+	./MiniUI > "$LOGS_PATH/MiniUI.txt" 2>&1
 
 	date -u +%s > "$DATETIME_PATH"
 	sync
