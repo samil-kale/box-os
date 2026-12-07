@@ -13,7 +13,6 @@
 
 #define HINT_SLEEP "POWER"
 #define HINT_RESUME "X"
-#define HINT_FAV "Y"
 
 #define SDLK_UNDEFINED -1
 
@@ -76,7 +75,6 @@ typedef enum ButtonIndex {
 // but then we need to extend the can_start and can_select behavior too...
 #define kButtonSleep kButtonPower
 #define kButtonResume kButtonX
-#define kButtonFav kButtonY
 
 typedef struct UnionPaths {
 	char rootDir[256];
@@ -86,8 +84,6 @@ typedef struct UnionPaths {
 	char paksDir[256];
 	char recentPath[256];
 	char fauxRecentDir[256];
-	char favPath[256];
-	char fauxFavDir[256];
 	char collectionsDir[256];
 } UnionPaths;
 
