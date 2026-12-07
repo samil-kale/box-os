@@ -1,12 +1,31 @@
 diff --git a/Makefile b/Makefile
-index 774d4c6a080450c9aec39c106a3cddb4c1aa72c1..5d8d227fa774ae7d951a506eb8e65f3930857cbc 100644
+index ca6615e..5535d67 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -495,6 +495,22 @@ else ifeq ($(platform), trimui)
- 	CPU_ARCH := arm
- 	OPTIMIZE := -Ofast -DNDEBUG
+@@ -512,29 +512,20 @@ else ifeq ($(platform), miyoo)
+ 	
  
-+else ifeq ($(platform), miyoomini)
+ else ifeq ($(platform), miyoomini)
+-	TARGET := $(TARGET_NAME)_plus_libretro.so
+-	CC = /opt/miyoomini-toolchain/usr/bin/arm-linux-gcc
+-	CXX = /opt/miyoomini-toolchain/usr/bin/arm-linux-g++
+-	AR = /opt/miyoomini-toolchain/usr/bin/arm-linux-ar
+-	fpic := -fPIC
+-	SHARED := -shared -Wl,--version-script=link.T -Wl,--no-undefined
+-	CFLAGS += -Ofast \
+-	-flto=4 -fwhole-program -fuse-linker-plugin \
+-	-fdata-sections -ffunction-sections -Wl,--gc-sections \
+-	-fno-stack-protector -fno-ident -fomit-frame-pointer \
+-	-falign-functions=1 -falign-jumps=1 -falign-loops=1 \
+-	-fno-unwind-tables -fno-asynchronous-unwind-tables -fno-unroll-loops \
+-	-fmerge-all-constants -fno-math-errno \
+-	-marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
+-	CXXFLAGS = $(CFLAGS) -std=gnu++11
+-	CPPFLAGS += $(CFLAGS)
+-	ASFLAGS += $(CFLAGS)
+-	CPU_ARCH := arm
+-	MMAP_JIT_CACHE = 1
+-	HAVE_DYNAREC = 1
 +	TARGET := $(TARGET_NAME)_libretro.so
 +	CC = $(CROSS_COMPILE)gcc
 +	CXX = $(CROSS_COMPILE)g++
@@ -15,13 +34,12 @@ index 774d4c6a080450c9aec39c106a3cddb4c1aa72c1..5d8d227fa774ae7d951a506eb8e65f39
 +	fpic := -fPIC -DPIC
 +	CFLAGS += -fomit-frame-pointer -ffast-math
 +	CFLAGS += -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -march=armv7ve
-+	HAVE_NEON = 1
-+	ARCH = arm
-+	BUILTIN_GPU = neon
+ 	HAVE_NEON = 1
+ 	ARCH = arm
+ 	BUILTIN_GPU = neon
 +	CPU_ARCH := arm
 +	MMAP_JIT_CACHE = 1
 +	HAVE_DYNAREC = 1
-+
- # Windows
- else
- 	TARGET := $(TARGET_NAME)_libretro.dll
+ 
+ else ifeq ($(platform), trimui)
+   TARGET := $(TARGET_NAME)_libretro.so

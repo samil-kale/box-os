@@ -1,10 +1,10 @@
 diff --git a/Makefile b/Makefile
-index a0ed865..95c1438 100644
+index f5e3bf2..ca6615e 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -470,6 +470,20 @@ else ifeq ($(platform), miyoo)
- 	HAVE_DYNAREC := 1
- 	CPU_ARCH := arm
+@@ -536,6 +536,20 @@ else ifeq ($(platform), miyoomini)
+ 	ARCH = arm
+ 	BUILTIN_GPU = neon
  
 +else ifeq ($(platform), trimui)
 +  TARGET := $(TARGET_NAME)_libretro.so
@@ -23,7 +23,7 @@ index a0ed865..95c1438 100644
  # Windows
  else
  	TARGET := $(TARGET_NAME)_libretro.dll
-@@ -491,7 +505,14 @@ endif
+@@ -560,7 +574,14 @@ endif
  ifeq ($(DEBUG), 1)
  	OPTIMIZE      := -O0 -g
  else

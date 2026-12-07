@@ -66,7 +66,7 @@ fceumm_REVISION = ad2c71d8b6ce1f7b99b2d4cade3bd139b67f3efa # known good revision
 gambatte_REPO = https://github.com/libretro/gambatte-libretro
 gambatte_REVISION = 90701d6e5d68d31ead49f92f222c144c44a2645c # known good revision
 
-gpsp_REVISION = 7f07da9ade8e0654d8579edaf868002719941d11 # known good revision
+gpsp_REVISION = 5819380c2ffb0900219d700a382ee68c464ebb99 # known good revision
 
 mame2000_REPO = https://github.com/libretro/mame2000-libretro
 mame2000_REVISION = 720b8ad4cbd76abd57b9aeced9ba541dc8476f7f # known good revision

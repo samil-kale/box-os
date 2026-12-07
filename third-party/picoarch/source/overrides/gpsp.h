@@ -58,8 +58,11 @@ static const struct core_override_option gpsp_core_option_overrides[] = {
 		}
 	},
 	{
-		.key = "gpsp_save_method",
-		.default_value = "libretro",
+		.key = "gpsp_serial",
+		.blocked = true
+	},
+	{
+		.key = "gpsp_sound_rate",
 		.blocked = true
 	},
 	{ NULL }
