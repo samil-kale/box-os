@@ -2324,7 +2324,7 @@ int main (int argc, char *argv[]) {
 				readyFavorite(top->entries->items[top->selected]);
 			}
 
-			if (total>0 && Input_justReleased(kButtonAltEmu) && ((can_fav && favorites->count<kMaxFavorites) || can_unfav)) {
+			if (total>0 && Input_justReleased(kButtonFav) && ((can_fav && favorites->count<kMaxFavorites) || can_unfav)) {
 				Entry* self = top->entries->items[top->selected];
 				if (editFavorite(self))
 					strcat(self->name, kFavoriteStar);
@@ -2548,7 +2548,12 @@ int main (int argc, char *argv[]) {
 				}
 			}
 			else if (stack->count>1) {
-				GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
+				if ((can_fav && favorites->count<kMaxFavorites) || can_unfav) {
+					GFX_blitButtonGroup(screen, (char*[]){ HINT_FAV,can_unfav ? "UNFAV" : "FAV", "B","BACK", "A","OPEN", NULL }, 1);
+				}
+				else {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
+				}
 			}
 			else {
 				GFX_blitButtonGroup(screen, (char*[]){ "A","OPEN", NULL }, 1);
