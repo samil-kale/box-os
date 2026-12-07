@@ -2350,7 +2350,11 @@ static void Settings_quit(void) {
 }
 
 static void blitTitle(SDL_Surface* surface, char* name, int group_width) { // like in the in-game menu, ends at the group at the top right
-	SDL_Surface* title = GFX_getText(name, 3, 0);
+	char upper[256]; // titles are uppercase
+	int i = 0;
+	for (; name[i] && i<(int)sizeof(upper)-1; i++) upper[i] = toupper((unsigned char)name[i]);
+	upper[i] = '\0';
+	SDL_Surface* title = GFX_getText(upper, 3, 0);
 	int max_width = Screen.width - (2 * Screen.group.padding) - group_width - (2 * Screen.menu.title.ox);
 	int title_width = title->w<max_width ? title->w : max_width;
 	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), Screen.group.padding, Screen.group.padding, title_width + (2 * Screen.menu.title.ox));

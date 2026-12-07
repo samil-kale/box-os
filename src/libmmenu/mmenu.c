@@ -5,6 +5,7 @@
 #include <SDL/SDL_ttf.h>
 #include <msettings.h>
 #include <dlfcn.h>
+#include <ctype.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -383,7 +384,8 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 
 	GFX_blitWindow(cache, Screen.menu.window.x, Screen.menu.window.y, Screen.menu.window.width, Screen.menu.window.height, 2);
 	
-	// its pill ends at the group at the top right, which changes width
+	// its pill ends at the group at the top right, which changes width, and is uppercase like the launcher's
+	for (char* c=rom_name; *c; c++) *c = toupper((unsigned char)*c);
 	SDL_Surface* title = GFX_getText(rom_name, 3, 0);
 	
 	Input_reset();
