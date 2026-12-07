@@ -58,6 +58,10 @@ static const struct core_override_option gpsp_core_option_overrides[] = {
 		}
 	},
 	{
+		.key = "gpsp_rtc_time_source",
+		.default_value = "system"
+	},
+	{
 		.key = "gpsp_serial",
 		.blocked = true
 	},
