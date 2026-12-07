@@ -1,4 +1,4 @@
-# tiny-ui
+# box-os
 
 ## Build instructions
 
@@ -40,7 +40,7 @@ or connect via SSH - IP: localhost:2222 / User: docker / Pass: empty
 `git clone --recurse-submodules <repository url>`
 
 2. Build the app  
-`cd tiny-ui`  
+`cd box-os`  
 `make`
 
 3. The built package can be found in the `releases` folder

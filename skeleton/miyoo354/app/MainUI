@@ -2,7 +2,7 @@
 
 update_fail() {
 	./blank
-	./say "tiny-ui installation files missing!"$'\n'"Please reinstall them to the SD card."$'\n\n'"Press any key to power off."
+	./say "box-os installation files missing!"$'\n'"Please reinstall them to the SD card."$'\n\n'"Press any key to power off."
 	read -n1 < /dev/input/event0
 	sleep 1
 	while true; do

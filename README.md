@@ -1,6 +1,6 @@
-# tiny-ui
+# box-os
 
-_tiny-ui is a port of the popular [MiniUI](https://github.com/shauninman/MiniUI) custom launcher and integrated in-game menu, compatible with the [Miyoo Mini Plus](https://www.aliexpress.com/item/1005005215387485.html) handheld emulator_
+_box-os is a port of the popular [MiniUI](https://github.com/shauninman/MiniUI) custom launcher and integrated in-game menu, compatible with the [Miyoo Mini Plus](https://www.aliexpress.com/item/1005005215387485.html) handheld emulator_
 
 While stability remains a focus, releases will be rolling and bugs can be expected when new features are added.
 
@@ -24,7 +24,7 @@ The following are the list of features that will be worked on to take advantage 
 
 If you'd like to contribute to the project:
 * For bugs, simply raise a pull request and it will be assessed on it's own merits.
-* For features, first build and release a .pak as an Emu add-on in your own project on GitHub. If you'd then like to have this included in the project as an official extra, raise a pull request that links your code into the `third-party` folder, and include a modified `make` script. This will ensure an ever-green approach to including your work in the tiny-ui repository.
+* For features, first build and release a .pak as an Emu add-on in your own project on GitHub. If you'd then like to have this included in the project as an official extra, raise a pull request that links your code into the `third-party` folder, and include a modified `make` script. This will ensure an ever-green approach to including your work in the box-os repository.
 * If your feature requires modification to the core components such as `keymon`, `batmon`, `main`, `common`, `mmenu` or `msettings`, feel free to discuss with me your ideas in the [Retro Gaming Handhelds discord server](https://discord.gg/retro-game-handhelds-529983248114122762), and we can co-ordinate our combined efforts.
 
 ---
