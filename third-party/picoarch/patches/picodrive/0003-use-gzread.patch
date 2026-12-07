@@ -1,0 +1,17 @@
+diff --git a/pico/sound/vgm.c b/pico/sound/vgm.c
+index 68de9c7..a88d81e 100644
+--- a/pico/sound/vgm.c
++++ b/pico/sound/vgm.c
+@@ -68,11 +68,8 @@ static struct vgm *g_vgm;
+ 
+ static size_t gzread_check(gzFile file, void *ptr, size_t size)
+ {
+-#if ZLIB_VERNUM >= 0x1290
+-  size_t read_size = gzfread(ptr, 1, size, file);
+-#else
++  /* the device's /customer/lib/libz.so.1 predates gzfread (zlib 1.2.9) */
+   int read_size = gzread(file, ptr, size);
+-#endif
+   if (read_size == 0 || (long)read_size == -1)
+   {
+     int erri = Z_OK;

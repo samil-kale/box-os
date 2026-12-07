@@ -1999,13 +1999,13 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 		switch (i) {
 			case kSettingWifi: value = wifi_on ? "On" : "Off"; break;
 			case kSettingNetwork: value = wifi_ssid[0] ? wifi_ssid : "Not connected"; break;
-			case kSettingIp: if (selected) { getWifiIp(ip, sizeof(ip)); value = ip[0] ? ip : "Not connected"; } break;
+			case kSettingIp: getWifiIp(ip, sizeof(ip)); value = ip[0] ? ip : "Not connected"; break;
 			case kSettingFtp: value = Wifi_isServiceOn("ftp") ? "On" : "Off"; break;
 			case kSettingNtp: value = Wifi_isServiceOn("ntp") ? "On" : "Off"; break;
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
 			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
 			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
-			case kSettingInfo: if (selected) value = release; break;
+			case kSettingInfo: value = release; break;
 		}
 		if (value && !value[0]) value = NULL;
 

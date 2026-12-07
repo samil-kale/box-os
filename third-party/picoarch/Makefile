@@ -78,7 +78,7 @@ pcsx_rearmed_REVISION = 1ebc39a15e11f794548bb8c377c57bd2129550e3 # known good re
 picodrive_REPO = https://github.com/irixxxx/picodrive
 picodrive_MAKEFILE = Makefile.libretro
 # use known good revision
-picodrive_REVISION = 44a6c6782356a47787c60517020e8e972a8ca95c
+picodrive_REVISION = 91a378c503e3ae7fa1966b19b55b18f234b98f60
 
 pokemini_REPO = https://github.com/libretro/PokeMini
 pokemini_MAKEFILE = Makefile.libretro

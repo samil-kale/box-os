@@ -10,6 +10,10 @@ static const struct core_override_option picodrive_core_option_overrides[] = {
 		.desc = "SMS ROM Mapping",
 	},
 	{
+		.key = "picodrive_smstms",
+		.desc = "SMS TMS Palette",
+	},
+	{
 		.key = "picodrive_renderer",
 		.info = "Specify video rendering method. 'Good' and 'Fast' are incompatible with games that rely on mid-frame palette/sprite updates.",
 	},
@@ -18,8 +22,8 @@ static const struct core_override_option picodrive_core_option_overrides[] = {
 		.desc = "SMS FM Sound",
 	},
 	{
-		.key = "picodrive_dacnoise",
-		.desc = "FM DAC Noise",
+		.key = "picodrive_fmchip",
+		.desc = "FM Chip Type",
 	},
 	{
 		.key = "picodrive_audio_filter",
@@ -66,6 +70,10 @@ static const struct core_override_option picodrive_core_option_overrides[] = {
 	{
 		.key = "picodrive_input2",
 		.default_value = "None",
+		.blocked = true,
+	},
+	{
+		.key = "picodrive_mouse_speed",
 		.blocked = true,
 	},
 	{
