@@ -1240,8 +1240,8 @@ typedef struct Shape {
 	int depth; // of the spine, 0 without one
 } Shape;
 static Shape shapes[] = {
-	{"FBA",		176,240, 0}, // arcade flyers have no spine
-	{"MAME",	176,240, 0},
+	{"FBA",		176,240,44}, // as deep as the Mega Drive's, like Neo Geo boxes
+	{"MAME",	176,240,44},
 	{"GB",		208,230,36},
 	{"GBC",		208,230,36},
 	{"GBA",		208,230,36},
@@ -1857,7 +1857,7 @@ static void Carousel_blit(SDL_Surface* surface, float zoom) { // the boxes and t
 		Entry* entry = dir->entries->items[dir->selected];
 		char* name = entry->unique ? entry->unique : entry->name;
 		trimSortingMeta(&name);
-		SDL_Surface* text = GFX_getText(name, 2, 0);
+		SDL_Surface* text = GFX_getText(name, 1, 0);
 		if (!text) continue;
 		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){(Screen.width - text->w) / 2, floorf(Screen.main.carousel.title_y + oys[i] + 0.5f)});
 		SDL_FreeSurface(text);
