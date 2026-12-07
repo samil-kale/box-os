@@ -11,6 +11,11 @@
 #include "scaler_neon.h"
 #include "util.h"
 
+#ifdef MMENU
+#include <dlfcn.h>
+#include <mmenu.h>
+#endif
+
 static SDL_Surface* screen;
 
 struct audio_state {
@@ -337,7 +342,7 @@ static void buffer_renew_surface(int src_w, int src_h, int src_p) {
 	if (scaled != NULL) scaled->pixelsPa = buffer.phyAddr;
 	PA_INFO("created %ix%i surface (%ix)\n", scaler.dst_w, scaler.dst_h, s); fflush(stdout);
 }
-static void buffer_scale(unsigned w, unsigned h, size_t pitch, const void *src) {
+static void buffer_scale(unsigned w, unsigned h, size_t pitch, const void *src, int nowait) {
 	bool update_asp = false;
 	if (w!=scaler.src_w || h!=scaler.src_h || pitch!=scaler.src_p) {
 		buffer_renew_surface(w,h,pitch);
@@ -376,10 +381,10 @@ static void buffer_scale(unsigned w, unsigned h, size_t pitch, const void *src) 
 	// if (msg[0]) video_print_msg(scaled->pixels, scaled->h, scaled->pitch / scaled->format->BytesPerPixel, msg); // mid scaling
 	
 	if (scale_size==SCALE_SIZE_ASPECT) {
-		GFX_BlitSurfaceExec(scaled, NULL, screen, &(SDL_Rect){scaler.asp_x, scaler.asp_y, scaler.asp_w, scaler.asp_h}, 0,0,1);
+		GFX_BlitSurfaceExec(scaled, NULL, screen, &(SDL_Rect){scaler.asp_x, scaler.asp_y, scaler.asp_w, scaler.asp_h}, 0,0,nowait);
 	}
 	else {
-		GFX_BlitSurfaceExec(scaled, NULL, screen, NULL, 0,0,1);
+		GFX_BlitSurfaceExec(scaled, NULL, screen, NULL, 0,0,nowait);
 	}
 }
 
@@ -542,6 +547,20 @@ static void _video_process(const void *data, unsigned width, unsigned height, si
 	
 	static int had_msg = 0;
 	frame_dirty = true;
+
+	// the brightness or volume while its keys are held, drawn over the frame as in the menu
+	int show_setting = 0;
+#ifdef MMENU
+	static ShowSetting_t ShowSetting = NULL;
+	static SDL_Rect setting_rect; // where it was drawn
+	if (!ShowSetting && mmenu) ShowSetting = (ShowSetting_t)dlsym(mmenu, "ShowSetting");
+	show_setting = ShowSetting && ShowSetting(NULL, NULL);
+	if (setting_rect.w) { // the frame draws over it, except on the border around the game
+		SDL_FillRect(screen, &setting_rect, 0);
+		setting_rect.w = 0;
+	}
+#endif
+
 	SDL_LockSurface(screen);
 	
 	if (had_msg) {
@@ -554,13 +573,20 @@ static void _video_process(const void *data, unsigned width, unsigned height, si
 		if (msg[0]) video_print_msg(screen->pixels, screen->h, screen->pitch / SCREEN_BPP, msg);
 	}
 	else {
-		buffer_scale(width, height, pitch, data);
+		buffer_scale(width, height, pitch, data, !show_setting); // the setting waits for the hardware to draw the frame
 	}
 	
 	if (msg[0]) had_msg = 1;
 	
 	SDL_UnlockSurface(screen);
 	
+#ifdef MMENU
+	if (show_setting) {
+		if (scale_size!=SCALE_SIZE_NONE) MI_SYS_FlushInvCache(screen->pixels, ALIGN4K(screen->pitch * screen->h)); // drops what the cache holds from before the hardware drew
+		ShowSetting(screen, &setting_rect);
+	}
+#endif
+
 	video_update_msg();
 }
 

@@ -37,4 +37,8 @@ int ChangeDisc(char* disc_path);
 typedef int (*BatteryEmpty_t)(void);
 int BatteryEmpty(void);
 
+typedef struct SDL_Rect SDL_Rect;
+typedef int (*ShowSetting_t)(SDL_Surface* surface, SDL_Rect* rect);
+int ShowSetting(SDL_Surface* surface, SDL_Rect* rect);
+
 #endif  // menu_h__

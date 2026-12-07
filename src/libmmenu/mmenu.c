@@ -779,3 +779,35 @@ int ChangeDisc(char* disc_path) {
 int BatteryEmpty(void) { // picoarch then quicksaves and powers off, as when the power button is held
 	return isBatteryEmpty();
 }
+
+int ShowSetting(SDL_Surface* surface, SDL_Rect* rect) { // in game, the brightness or volume as in the menu: while its keys are held and for a moment after
+	static int show_setting = 0; // 1=brightness,2=volume, while held
+	static int shown_setting = 0; // and for a moment after
+	static unsigned long setting_start = 0;
+
+	// keymon changes them, SDL still knows which keys are held
+	Uint8* keys = SDL_GetKeyState(NULL);
+	int volume_pressed = keys[MINUI_VOLDN] || keys[MINUI_VOLUP];
+	int old_setting = show_setting;
+	show_setting = 0;
+	if (keys[MINUI_MENU] && volume_pressed) show_setting = 1;
+	else if (keys[MINUI_MENU] && old_setting==1) show_setting = 1;
+	else if (volume_pressed) show_setting = 2;
+
+	unsigned long now = SDL_GetTicks();
+	if (show_setting) shown_setting = show_setting;
+	else if (old_setting) setting_start = now;
+	else if (shown_setting && now-setting_start>500) shown_setting = 0;
+
+	if (!shown_setting) return 0;
+	if (!surface) return 1; // only asked
+
+	int width;
+	if (shown_setting==1) width = GFX_blitSettingsGroup(surface, 0, GetBrightness(), MIN_BRIGHTNESS, MAX_BRIGHTNESS);
+	else {
+		int volume = GetVolume();
+		width = GFX_blitSettingsGroup(surface, volume>0 ? 1 : 2, volume, MIN_VOLUME, MAX_VOLUME);
+	}
+	*rect = (SDL_Rect){Screen.width - Screen.group.padding - width, Screen.group.padding, width, Screen.group.size};
+	return 1;
+}
