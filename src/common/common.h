@@ -300,6 +300,7 @@ int preventAutosleep(void);
 
 int isWifiOn(void);
 int isWifiConnected(void);
+void getWifiIp(char* ip, int ip_size);
 int getWifiState(void);
 
 #endif

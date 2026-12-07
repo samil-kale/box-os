@@ -1587,7 +1587,8 @@ static int getListWidth(Directory* dir) { // leaves room for the cover
 ///////////////////////////////////////
 
 // wifi, joins networks over the control interface of wpa_supplicant, which saves them in its config
-// WiFi.pak/wifi.sh switches the hardware and the services, $USERDATA_PATH/.wifi/wifi_on.txt keeps the setting
+// WiFi.pak/wifi.sh switches the hardware and the services, $USERDATA_PATH/.wifi/wifi_on.txt keeps the setting,
+// ftp_on.txt and ntp_on.txt next to it those of FTP and NTP
 
 #define kWifiCtrlPath "/var/run/wpa_supplicant/wlan0"
 #define kWifiReplyPath "/tmp/miniui-wpa" // our end of the control interface
@@ -1647,7 +1648,7 @@ static int Wifi_command(char* cmd) { // 1 when wpa_supplicant replied OK
 	char reply[64];
 	return Wifi_request(cmd, reply, sizeof(reply))>0 && prefixMatch("OK", reply);
 }
-static void Wifi_run(char* action) { // on, off or renew, in the background
+static void Wifi_run(char* action) { // on, off, renew, ftp or ntp, in the background
 	char cmd[256];
 	snprintf(cmd, sizeof(cmd), "LD_PRELOAD= '%s/WiFi.pak/wifi.sh' %s > /dev/null 2>&1 &", Paths.paksDir, action);
 	system(cmd);
@@ -1668,6 +1669,18 @@ static void Wifi_toggle(void) {
 		touch(path);
 		Wifi_run("on");
 	}
+}
+static int Wifi_isServiceOn(char* service) { // ftp or ntp
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.wifi/%s_on.txt", Paths.userdataDir, service);
+	return exists(path);
+}
+static void Wifi_toggleService(char* service) {
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.wifi/%s_on.txt", Paths.userdataDir, service);
+	if (exists(path)) unlink(path);
+	else touch(path);
+	Wifi_run(service); // starts or stops it to match
 }
 
 static void decodeSsid(char* in, char* out, int out_size) { // undoes the escaping in the replies of wpa_supplicant
@@ -1839,13 +1852,16 @@ enum {
 
 enum {
 	kSettingWifi,
-	kSettingNetwork,
+	kSettingNetwork, // from here to kSettingNtp only shown with wifi on
+	kSettingIp,
+	kSettingFtp,
+	kSettingNtp,
 	kSettingBrightness,
 	kSettingVolume,
 	kSettingPowerButton,
 	kSettingInfo,
 };
-#define kSettingCount 6
+#define kSettingCount 9
 
 #define kKeyLayerCount 3
 #define kKeyRowCount 4
@@ -1859,6 +1875,7 @@ static char* key_layer_names[kKeyLayerCount] = {"abc", "ABC", "#+="};
 #define kMaxPassword 63
 
 static int settings_selected = 0;
+static int settings_start = 0; // first visible row
 static int network_selected = 0;
 static int network_start = 0; // first visible row
 static char password[kMaxPassword+1];
@@ -1939,24 +1956,52 @@ static void blitBar(SDL_Surface* surface, int x, int y, int value, int min_value
 	if (w>0) GFX_blitPillShape(surface, fill, selected ? SDL_MapRGB(surface->format, DARK_GRAY_TRIAD) : SDL_MapRGB(surface->format, WHITE_TRIAD), x, y, w);
 }
 
+static int Settings_getRows(int* rows) { // the settings shown, returns their number
+	int count = 0;
+	int wifi_on = isWifiOn();
+	for (int i=0; i<kSettingCount; i++) {
+		if (!wifi_on && i>=kSettingNetwork && i<=kSettingNtp) continue;
+		rows[count++] = i;
+	}
+	return count;
+}
+static void Settings_move(int step) { // to the next row shown, keeps it visible
+	int rows[kSettingCount];
+	int count = Settings_getRows(rows);
+	int row = 0;
+	while (row<count-1 && rows[row]!=settings_selected) row++;
+	row = (row + count + step) % count;
+	settings_selected = rows[row];
+
+	int row_count = Screen.main.list.row_count;
+	if (row<settings_start) settings_start = row;
+	else if (row>=settings_start+row_count) settings_start = row - row_count + 1;
+}
+
 static void Settings_blit(SDL_Surface* surface, int group_width) {
 	blitTitle(surface, "Settings", group_width);
 
 	int wifi_on = isWifiOn();
 	if (wifi_on) Wifi_updateStatus();
 
-	char* labels[kSettingCount] = {"WiFi", "Network", "Brightness", "Volume", "Power button", "Info"};
-	for (int i=0; i<kSettingCount; i++) {
+	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Brightness", "Volume", "Power button", "Info"};
+	int rows[kSettingCount];
+	int count = Settings_getRows(rows);
+	for (int j=0; j<Screen.main.list.row_count && settings_start+j<count; j++) {
+		int i = rows[settings_start+j];
 		int selected = i==settings_selected;
-		int disabled = i==kSettingNetwork && !wifi_on;
 
 		char* value = NULL;
+		char ip[16];
 		int bar_value = -1;
 		int bar_min = 0;
 		int bar_max = 0;
 		switch (i) {
 			case kSettingWifi: value = wifi_on ? "On" : "Off"; break;
-			case kSettingNetwork: if (wifi_on) value = wifi_ssid[0] ? wifi_ssid : "Not connected"; break;
+			case kSettingNetwork: value = wifi_ssid[0] ? wifi_ssid : "Not connected"; break;
+			case kSettingIp: if (selected) { getWifiIp(ip, sizeof(ip)); value = ip[0] ? ip : "Not connected"; } break;
+			case kSettingFtp: value = Wifi_isServiceOn("ftp") ? "On" : "Off"; break;
+			case kSettingNtp: value = Wifi_isServiceOn("ntp") ? "On" : "Off"; break;
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
 			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
 			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
@@ -1965,12 +2010,12 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 		if (value && !value[0]) value = NULL;
 
 		int x = Screen.main.list.x;
-		int y = Screen.main.list.y + (i * Screen.main.list.line_height);
+		int y = Screen.main.list.y + (j * Screen.main.list.line_height);
 		int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
 		int value_x = Screen.settings.list.value_x;
 		int max_value_width = Screen.width - Screen.main.list.x - Screen.main.list.ox - value_x;
 
-		SDL_Surface* label_text = GFX_getText(labels[i], 2, disabled ? 1 : (selected ? 2 : 0));
+		SDL_Surface* label_text = GFX_getText(labels[i], 2, selected ? 2 : 0);
 		SDL_Surface* value_text = value ? GFX_getText(value, 2, selected ? 1 : 3) : NULL;
 		int value_width = value_text ? (value_text->w<max_value_width ? value_text->w : max_value_width) : 0;
 
@@ -2170,18 +2215,24 @@ int main (int argc, char *argv[]) {
 				dirty = 1;
 			}
 			else if (Input_justRepeated(kButtonUp)) {
-				settings_selected = (settings_selected + kSettingCount - 1) % kSettingCount;
+				Settings_move(-1);
 				dirty = 1;
 			}
 			else if (Input_justRepeated(kButtonDown)) {
-				settings_selected = (settings_selected + 1) % kSettingCount;
+				Settings_move(1);
 				dirty = 1;
 			}
 			else if (Input_justPressed(kButtonA)) {
 				if (settings_selected==kSettingWifi) {
 					Wifi_toggle();
 				}
-				else if (settings_selected==kSettingNetwork && isWifiOn()) {
+				else if (settings_selected==kSettingFtp) {
+					Wifi_toggleService("ftp");
+				}
+				else if (settings_selected==kSettingNtp) {
+					Wifi_toggleService("ntp");
+				}
+				else if (settings_selected==kSettingNetwork) {
 					page = kPageNetworks;
 					network_selected = 0;
 					network_start = 0;
@@ -2289,6 +2340,7 @@ int main (int argc, char *argv[]) {
 			if (!is_simple && Input_justReleased(kButtonMenu) && show_setting == 0) {
 				page = kPageSettings;
 				settings_selected = 0;
+				settings_start = 0;
 				dirty = 1;
 			}
 			
@@ -2604,10 +2656,10 @@ int main (int argc, char *argv[]) {
 			}
 
 			if (page==kPageSettings) {
-				if (settings_selected==kSettingWifi || settings_selected==kSettingPowerButton) {
+				if (settings_selected==kSettingWifi || settings_selected==kSettingFtp || settings_selected==kSettingNtp || settings_selected==kSettingPowerButton) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","CHANGE", NULL }, 1);
 				}
-				else if (settings_selected==kSettingNetwork && isWifiOn()) {
+				else if (settings_selected==kSettingNetwork) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
 				}
 				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume) {

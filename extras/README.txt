@@ -33,6 +33,6 @@ You'll need to BYOB for these emulator paks included in this zip file.
 ----------------------------------------
 Creating a tool pak
 
-Tool paks can run a GUI program, setup a daemon, or just script a quick action before exiting. See the FTP pak for an example but usually a tool pak will change to the current directory, set any necessary environmental variables, and then launch a binary relative to the folder. 
+Tool paks can run a GUI program, setup a daemon, or just script a quick action before exiting. See the Telnet pak for an example but usually a tool pak will change to the current directory, set any necessary environmental variables, and then launch a binary relative to the folder. 
 
 tiny-ui comes with a couple of binaries to simplify providing feedback to users: show, blank, say, and confirm. (If you need to perform a longer action with discrete steps there is also the more advanced progressui.) Check out the Example pak for...um, an example of how those work.

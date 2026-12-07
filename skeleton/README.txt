@@ -6,8 +6,9 @@ MiniUI Source: https://github.com/shauninman/MiniUI
 Features
 
 - Just a few settings behind MENU:
-  WiFi, brightness, volume and
-  the power button
+  WiFi with its IP, FTP and NTP,
+  brightness, volume and the
+  power button
 - Simple launcher, simple SD card
 - Automatically hides extension 
   and region/version cruft in 

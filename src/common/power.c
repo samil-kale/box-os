@@ -12,6 +12,8 @@
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
 #include <net/if.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 #include "common.h"
 #include <msettings.h>
@@ -162,8 +164,22 @@ void exitSleep(void) {
 	putFile(GOVERNOR_PATH, governor);
 }
 
+static int isFtpClientConnected(void) { // its connection to port 21 stays open during the transfers
+	FILE* file = fopen("/proc/net/tcp", "r");
+	if (!file) return 0;
+
+	char line[256];
+	int connected = 0;
+	fgets(line, sizeof(line), file); // header
+	while (!connected && fgets(line, sizeof(line), file)) {
+		unsigned int port, state;
+		if (sscanf(line, "%*d: %*x:%x %*x:%*x %x", &port, &state)==2 && port==21 && state==0x01) connected = 1; // 0x01: established
+	}
+	fclose(file);
+	return connected;
+}
 int preventAutosleep(void) {
-	return isCharging();
+	return isCharging() || isFtpClientConnected();
 }
 
 void powerOff(void) {
@@ -205,6 +221,16 @@ int isWifiConnected(void) {
 	n = ioctl(fd, SIOCGIFADDR, &ifr);
 	close(fd);
 	return (n == 0);
+}
+void getWifiIp(char* ip, int ip_size) { // the address of wlan0, empty without
+	struct ifreq ifr = {0};
+	ip[0] = '\0';
+	int fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd<0) return;
+	ifr.ifr_addr.sa_family = AF_INET;
+	strncpy(ifr.ifr_name, "wlan0", IFNAMSIZ - 1);
+	if (ioctl(fd, SIOCGIFADDR, &ifr)==0) inet_ntop(AF_INET, &((struct sockaddr_in*)&ifr.ifr_addr)->sin_addr, ip, ip_size);
+	close(fd);
 }
 
 int getWifiState(void) {
