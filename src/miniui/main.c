@@ -1077,6 +1077,7 @@ static Directory* getShelf(int index) { // of a root entry, opened the first tim
 	return shelves[index];
 }
 static void Shelf_step(int step) { // shows the shelf above or below, call with only a shelf open
+	restore_depth = -1; // the selection to restore belongs to a folder of the shelf shown before
 	Directory* root = stack->items[0];
 	Directory_step(root, step);
 	top = getShelf(root->selected);
