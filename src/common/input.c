@@ -67,9 +67,9 @@ void Input_poll(void) {
 		}
 	}
 }
-int Input_anyPressed(void) {
+int Input_anyPressed(void) { // held, or pressed and released again since the last poll, as a quick tap during a slow frame
 	for (int i=0; i<kButtonCount; i++) {
-		if (buttons[i].is_pressed) return 1;
+		if (buttons[i].is_pressed || buttons[i].just_pressed) return 1;
 	}
 	return 0;
 }
