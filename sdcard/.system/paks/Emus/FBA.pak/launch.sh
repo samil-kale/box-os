@@ -20,6 +20,4 @@ if [ $(stat -c%s "$ROM") -gt 50000000 ] ; then
 	export SDL_FBCON_DONT_CLEAR=1 # the message stays until the game draws its first frame
 fi
 
-export MALLOC_CHECK_=3 # test build: glibc checks the heap on each malloc and free, picoarch's trace logs show where it broke
-
 picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" NONE FULL > "$LOGS_PATH/$EMU_TAG.txt" 2>&1
