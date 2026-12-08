@@ -1222,13 +1222,16 @@ typedef struct Shape {
 } Shape;
 static Shape shapes[] = {
 	{"FBA",		176,240,44}, // as deep as the Mega Drive's, like Neo Geo boxes
-	{"GB",		208,230,36},
-	{"GBC",		208,230,36},
-	{"GBA",		208,230,36},
+	{"GB",		230,230,36}, // square, like their covers
+	{"GBC",		230,230,36},
+	{"GBA",		230,230,36},
 	{"FC",		176,240,40},
 	{"MD",		172,240,44},
-	{"PS",		240,212,16},
+	{"SMS",		170,240,44}, // as deep as the Mega Drive's
+	{"GG",		171,240,40},
+	{"PS",		212,212,16}, // square, like their covers
 	{"SFC",		240,168,44},
+	{"P8",		187,240,40}, // PICO-8 has no boxes, this one is shaped like its cart images
 	{NULL,		180,240,40},
 };
 static Shape* getShape(char* path) { // of the boxes of an entry's system

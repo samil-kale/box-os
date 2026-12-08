@@ -39,11 +39,13 @@ To find other systems, search the libretro-thumbnails organization on GitHub.
 
    | System | Cover size |
    |---|---|
-   | GB, GBC, GBA | 236 × 261 |
+   | GB, GBC, GBA, PS | 261 × 261 |
    | FC, FBA | 191 × 261 |
    | MD | 187 × 261 |
+   | SMS | 185 × 261 |
+   | GG | 186 × 261 |
    | SFC | 276 × 193 |
-   | PS | 276 × 244 |
+   | P8 | 203 × 261 |
    | all others | 196 × 261 |
 
    Example for one system folder:
