@@ -14,7 +14,7 @@ When the user asks for a build, make a test build. It goes to `releases/` and is
 
 Build with the CI's image, `ghcr.io/anzz1/miyoomini-toolchain`, in WSL: Docker only runs there. Call `wsl -d Debian -- ...` from PowerShell. In Git Bash set `MSYS_NO_PATHCONV=1` first, or it rewrites `/mnt/c/...` arguments into Windows paths.
 
-Don't build in the Windows checkout: `core.autocrlf=true` gives the shell scripts CRLF, so the build fails with `./make.sh: not found` and leaves gitignored `.o`/`.so` files in `src/` and `third-party/`, which have to be deleted. Build a fresh LF clone instead. It holds only committed changes, so commit first.
+Don't build in the Windows checkout: `core.autocrlf=true` gives the shell scripts CRLF, so the build fails with `./make.sh: not found` and leaves gitignored `.o`/`.so` files in `src/` and `vendor/`, which have to be deleted. Build a fresh LF clone instead. It holds only committed changes, so commit first.
 
 Name the build with a word instead of the day's number, one not yet in `releases/`, e.g. `cyclone`. Run this script in WSL from the repository root, e.g. `wsl -d Debian -- sh /mnt/c/.../build.sh`:
 

@@ -22,7 +22,7 @@ update() {
 	done
 }
 
-cd ./third-party/picoarch/cores
+cd ./vendor/picoarch/cores
 update *
 
 echo $'\n'"<details>"

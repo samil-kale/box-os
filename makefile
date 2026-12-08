@@ -32,15 +32,15 @@ all: lib sdl deps core emu payload $(BUNDLE_LIBS) zip
 lib:
 	cd ./src/libmsettings && make
 	cd ./src/libmmenu && make
-	cd ./third-party/latency_reduction && make
-	cd ./third-party/libmamedb && make
-	cd ./third-party/mbedtls && make -j
+	cd ./vendor/latency_reduction && make
+	cd ./vendor/libmamedb && make
+	cd ./vendor/mbedtls && make -j
 
 deps:
-	cd ./third-party/minizip && make miniunz
+	cd ./vendor/minizip && make miniunz
 
 sdl: lib
-	cd ./third-party/SDL-1.2 && MSETTINGS=1 ./make.sh
+	cd ./vendor/SDL-1.2 && MSETTINGS=1 ./make.sh
 
 core: lib
 	cd ./src/batmon && make
@@ -53,7 +53,7 @@ core: lib
 	cd ./src/powersave && make
 
 emu:
-	cd ./third-party/picoarch && make platform=miyoomini -j
+	cd ./vendor/picoarch && make platform=miyoomini -j
 
 payload:
 	rm -rf ./build
@@ -65,10 +65,10 @@ payload:
 	cd ./build && find . -type f -name '.DS_Store' -delete
 	cp ./src/libmsettings/libmsettings.so ./build/PAYLOAD/.system/lib/
 	cp ./src/libmmenu/libmmenu.so ./build/PAYLOAD/.system/lib/
-	cp ./third-party/latency_reduction/as_preload.so ./build/PAYLOAD/.system/lib/
-	cp ./third-party/latency_reduction/audioserver.mod ./build/PAYLOAD/.system/bin/
-	cp ./third-party/SDL-1.2/build/.libs/libSDL-1.2.so.0.11.5 ./build/PAYLOAD/.system/lib/libSDL-1.2.so.0
-	cp ./third-party/libmamedb/libmamedb.so ./build/PAYLOAD/.system/lib/
+	cp ./vendor/latency_reduction/as_preload.so ./build/PAYLOAD/.system/lib/
+	cp ./vendor/latency_reduction/audioserver.mod ./build/PAYLOAD/.system/bin/
+	cp ./vendor/SDL-1.2/build/.libs/libSDL-1.2.so.0.11.5 ./build/PAYLOAD/.system/lib/libSDL-1.2.so.0
+	cp ./vendor/libmamedb/libmamedb.so ./build/PAYLOAD/.system/lib/
 	cp ./src/batmon/batmon ./build/PAYLOAD/.system/bin/
 	cp ./src/keymon/keymon ./build/PAYLOAD/.system/bin/
 	cp ./src/miniui/MiniUI ./build/PAYLOAD/.system/paks/MiniUI.pak/
@@ -79,15 +79,15 @@ payload:
 	cp ./src/powersave/powersave ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/miyoo354/app/
 	cp ./src/blank/blank ./build/PAYLOAD/miyoo354/app/
-	cp ./third-party/minizip/miniunz ./build/PAYLOAD/miyoo354/app/
-	cp ./third-party/picoarch/output/picoarch ./build/PAYLOAD/.system/bin/
-	cp ./third-party/picoarch/output/fceumm_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/gambatte_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/gpsp_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/pcsx_rearmed_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/picodrive_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/mednafen_supafaust_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/fbalpha_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/minizip/miniunz ./build/PAYLOAD/miyoo354/app/
+	cp ./vendor/picoarch/output/picoarch ./build/PAYLOAD/.system/bin/
+	cp ./vendor/picoarch/output/fceumm_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/picoarch/output/gambatte_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/picoarch/output/gpsp_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/picoarch/output/pcsx_rearmed_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/picoarch/output/picodrive_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/picoarch/output/mednafen_supafaust_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/picoarch/output/fbalpha_libretro.so ./build/PAYLOAD/.system/cores/
 
 bundle:
 	cp -L $(LIBC_LIB)/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/
@@ -115,7 +115,7 @@ clean:
 	rm -rf ./build
 	cd ./src/libmsettings && make clean
 	cd ./src/libmmenu && make clean
-	cd ./third-party/SDL-1.2 && make distclean || :
+	cd ./vendor/SDL-1.2 && make distclean || :
 	cd ./src/batmon && make clean
 	cd ./src/keymon && make clean
 	cd ./src/miniui && make clean
@@ -124,11 +124,11 @@ clean:
 	cd ./src/say && make clean
 	cd ./src/blank && make clean
 	cd ./src/powersave && make clean
-	cd ./third-party/minizip && make clean
-	cd ./third-party/libmamedb && make clean
-	cd ./third-party/mbedtls && make clean
-	cd ./third-party/latency_reduction && make clean
-	cd ./third-party/picoarch && make platform=miyoomini clean-all
+	cd ./vendor/minizip && make clean
+	cd ./vendor/libmamedb && make clean
+	cd ./vendor/mbedtls && make clean
+	cd ./vendor/latency_reduction && make clean
+	cd ./vendor/picoarch && make platform=miyoomini clean-all
 
 info:
 	@uname -srmo

@@ -18,7 +18,7 @@ include ../common.mk
 
 SYSROOT := $(shell $(CC) --print-sysroot)
 INCLUDEDIR = $(SYSROOT)/usr/include
-MBEDTLS = ../../third-party/mbedtls
+MBEDTLS = ../../vendor/mbedtls
 LIBS = -lSDL -lSDL_image -lSDL_ttf -lmsettings $(MBEDTLS)/libmbedtls.a -lpthread -lz -lm -ldl -lrt
 
 CFLAGS += -I$(INCLUDEDIR) -I. -I../common -I$(MBEDTLS)/include -DPLATFORM_$(shell echo $(PLATFORM) | tr a-z A-Z)
