@@ -4,8 +4,6 @@ _box-os is a port of the popular [MiniUI](https://github.com/shauninman/MiniUI) 
 
 While stability remains a focus, releases will be rolling and bugs can be expected when new features are added.
 
-**For Users**: Installation instructions are in the README.txt included in every release. Don't worry, it's simple !
-
 **For Developers**: Refer to [BUILD.md](BUILD.md) for build instructions.
 
 # Project Information

@@ -57,7 +57,6 @@ emu:
 	./bits/commits.sh > ./commits.txt
 
 readmes:
-	fmt -w 40 -s ./skeleton//README.txt > ./build/PAYLOAD/README.txt
 	fmt -w 40 -s ./extras//README.txt > ./build/EXTRAS/README.txt
 
 payload:
@@ -123,7 +122,7 @@ zip:
 	cp ./commits.txt ./build/PAYLOAD/.system/paks/MiniUI.pak
 	cd ./build/PAYLOAD && zip -r MiniUI.zip .system .tmp_update
 	mv ./build/PAYLOAD/MiniUI.zip ./build/PAYLOAD/miyoo354/app/
-	cd ./build/PAYLOAD && zip -r ../../releases/$(RELEASE_NAME)-base.zip Bios Roms Saves miyoo354 README.txt
+	cd ./build/PAYLOAD && zip -r ../../releases/$(RELEASE_NAME)-base.zip Bios Roms Saves miyoo354 COVERS.md
 	cd ./build/EXTRAS && zip -r ../../releases/$(RELEASE_NAME)-extras.zip Bios Emus Roms Saves README.txt
 	echo "$(RELEASE_NAME)" > ./build/latest.txt
 
