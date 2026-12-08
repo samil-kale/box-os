@@ -5,7 +5,7 @@
 **A minimal, polished OS for the Miyoo Mini Plus.**<br>
 Your games stand on shelves as boxes. Pick one, play, and box-os gets out of the way.
 
-<img src="docs/carousel.gif" width="640" alt="The box-os launcher: Super Nintendo, PlayStation and Master System games as 3D boxes on their shelves">
+<img src="docs/carousel.gif" width="640" alt="The box-os launcher: Mega Drive, Neo Geo and Game Gear games as 3D boxes on their shelves">
 
 [Download](https://github.com/samil-kale/box-os/releases/latest) · [Installation](#installation) · [Systems](#supported-systems) · [Controls](#controls) · [Building](BUILD.md)
 
@@ -31,7 +31,7 @@ It keeps the idea of [MiniUI](https://github.com/shauninman/MiniUI): fewer thing
 <table>
 <tr>
 <td align="center" width="33%"><img src="docs/settings.gif" width="280" alt="Settings and the list of WiFi networks"></td>
-<td align="center" width="33%"><img src="docs/scraper.gif" width="280" alt="The scraper loading the missing Super Nintendo covers"></td>
+<td align="center" width="33%"><img src="docs/scraper.gif" width="280" alt="The scraper loading the missing Mega Drive covers"></td>
 <td align="center" width="33%"><img src="docs/menu.gif" width="280" alt="The in-game menu saving to a slot"></td>
 </tr>
 <tr>
