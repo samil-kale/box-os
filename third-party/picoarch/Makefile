@@ -40,7 +40,7 @@ fake-08_CORE = fake08_libretro_miyoomini.so
 fake-08_REVISION = 6279216964e351409201e987653e3d708fd4ad78
 
 mednafen_supafaust_REPO = https://github.com/libretro/supafaust
-mednafen_supafaust_REVISION = 75c658cce454e58ae04ea252f53a31c60d61548e # known good revision
+mednafen_supafaust_REVISION = 642d1d1b6684aa7e306a02a89885f3f5456a5157 # known good revision
 
 fbalpha_REPO = https://github.com/libretro/fbalpha
 fbalpha_MAKEFILE = makefile.libretro
