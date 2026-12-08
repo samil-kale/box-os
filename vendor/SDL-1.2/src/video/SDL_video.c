@@ -37,7 +37,6 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <pthread.h>
-#include <time.h>
 #include <mi_sys.h>
 #include <mi_gfx.h>
 
@@ -130,7 +129,6 @@ pthread_t		flip_pt;
 pthread_mutex_t		flip_mx;
 pthread_cond_t		flip_req;
 pthread_cond_t		flip_start;
-pthread_cond_t		flip_done;	// a pan returned, see GFX_WaitFlipped()
 MI_U16			flipFence;
 uint32_t		flipFlags;
 #ifndef	FREEMMA
@@ -255,34 +253,9 @@ static void* GFX_FlipThread(void* param) {
 			} else if (Fence) { MI_GFX_WaitAllDone(FALSE, Fence); Fence = 0; }
 			ioctl(fd_fb, FBIOPAN_DISPLAY, &vinfo);
 			pthread_mutex_lock(&flip_mx);
-			pthread_cond_broadcast(&flip_done);
 		} while(--now_flipping);
 	}
 	return 0;
-}
-
-//
-//	Wait until the display shows the flips requested so far, for an app that paces its frames to the display
-//		returns 1 after a pan, 0 without a flip to wait for or after 100ms
-//
-DECLSPEC int SDLCALL GFX_WaitFlipped(void) {
-	struct timespec deadline;
-	int waited;
-	if (!fd_fb) return 0;
-	clock_gettime(CLOCK_MONOTONIC, &deadline);
-	deadline.tv_nsec += 100 * 1000000;
-	if (deadline.tv_nsec >= 1000000000) {
-		deadline.tv_sec += 1;
-		deadline.tv_nsec -= 1000000000;
-	}
-	pthread_mutex_lock(&flip_mx);
-	waited = now_flipping != 0;
-	while (now_flipping) {
-		if (pthread_cond_timedwait(&flip_done, &flip_mx, &deadline)) break; // the display stopped
-	}
-	waited = waited && !now_flipping;
-	pthread_mutex_unlock(&flip_mx);
-	return waited;
 }
 
 //
@@ -429,11 +402,6 @@ static void	GFX_Init(void) {
 		flip_mx = (pthread_mutex_t)PTHREAD_MUTEX_INITIALIZER;
 		flip_req = (pthread_cond_t)PTHREAD_COND_INITIALIZER;
 		flip_start = (pthread_cond_t)PTHREAD_COND_INITIALIZER;
-		pthread_condattr_t flip_done_attr;
-		pthread_condattr_init(&flip_done_attr);
-		pthread_condattr_setclock(&flip_done_attr, CLOCK_MONOTONIC); // a clock set by NTP doesn't move the deadline of GFX_WaitFlipped()
-		pthread_cond_init(&flip_done, &flip_done_attr);
-		pthread_condattr_destroy(&flip_done_attr);
 		now_flipping = shadowPa = shadowsize = flipFence = 0;
 		flipFlags = DEFAULTFLIPFLAGS;
 		pthread_create(&flip_pt, NULL, GFX_FlipThread, NULL);

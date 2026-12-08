@@ -38,36 +38,6 @@ static SDL_Surface* hw_wifi_off;
 static SDL_Surface* hw_volume;
 static SDL_Surface* hw_volume_mute;
 static SDL_Surface* hw_brightness;
-
-// texts drawn every frame while the carousel turns, rendered once: the hints, the title and the name of the selected game
-#define kCachedTextCount 16
-static struct {
-	TTF_Font* font;
-	SDL_Color color;
-	char text[256];
-	SDL_Surface* surface;
-	unsigned long used; // the least recently used one makes room
-} cached_texts[kCachedTextCount];
-static unsigned long cached_text_uses = 0;
-static SDL_Surface* getCachedText(TTF_Font* font, char* text, SDL_Color color) { // kept until GFX_quit(), don't free it
-	cached_text_uses += 1;
-	int slot = 0;
-	for (int i=0; i<kCachedTextCount; i++) {
-		if (cached_texts[i].surface && cached_texts[i].font==font && cached_texts[i].color.r==color.r && cached_texts[i].color.g==color.g && cached_texts[i].color.b==color.b && exactMatch(cached_texts[i].text, text)) {
-			cached_texts[i].used = cached_text_uses;
-			return cached_texts[i].surface;
-		}
-		if (cached_texts[i].used<cached_texts[slot].used) slot = i;
-	}
-	if (cached_texts[slot].surface) SDL_FreeSurface(cached_texts[slot].surface);
-	cached_texts[slot].font = font;
-	cached_texts[slot].color = color;
-	snprintf(cached_texts[slot].text, sizeof(cached_texts[slot].text), "%s", text);
-	cached_texts[slot].surface = TTF_RenderUTF8_Blended(font, text, color);
-	cached_texts[slot].used = cached_text_uses;
-	return cached_texts[slot].surface;
-}
-
 void GFX_init(void) {
 	TTF_Init();
 	font_t = GFX_openFont(Screen.font.tiny_size);
@@ -119,12 +89,7 @@ TTF_Font* GFX_openFont(int size) {
 
 void GFX_quit(void) {
 	puts("GFX_quit"); fflush(stdout);
-
-	for (int i=0; i<kCachedTextCount; i++) {
-		if (cached_texts[i].surface) SDL_FreeSurface(cached_texts[i].surface);
-	}
-	memset(cached_texts, 0, sizeof(cached_texts));
-
+	
 	SDL_FreeSurface(bg_white);
 	SDL_FreeSurface(bg_black);
 	SDL_FreeSurface(bg_dark_gray);
@@ -168,30 +133,35 @@ void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb,
 	SDL_BlitSurface(circle, &(SDL_Rect){circle->w-hw,0,hw,circle->h}, surface, &(SDL_Rect){x+width-hw,y});
 }
 static int getGroupButtonWidth(char* btxt, char* htxt) {
+	int width;
 	int button_width = Screen.group.button_size;
 	if (strlen(btxt)>1) {
-		button_width = Screen.group.button_size/2 + getCachedText(font_t, btxt, gray)->w;
+		TTF_SizeUTF8(font_t, btxt, &width, NULL);
+		button_width = Screen.group.button_size/2 + width;
 	}
-	return button_width + Screen.group.button_margin + getCachedText(font_p, htxt, white)->w + Screen.group.button_margin;
+	TTF_SizeUTF8(font_p, htxt, &width, NULL);
+	return button_width + Screen.group.button_margin + width + Screen.group.button_margin;
 }
 static void blitGroupButton(SDL_Surface* surface, char* btxt, char* htxt, int x, int y) {
 	SDL_Surface* text;
 	int size = Screen.group.button_size;
 	if (strlen(btxt)==1) {
 		SDL_BlitSurface(pill_button, NULL, surface, &(SDL_Rect){x,y});
-		text = getCachedText(font_t, btxt, gray);
+		text = TTF_RenderUTF8_Blended(font_t, btxt, gray);
 		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+(size-text->w)/2,y+(size-text->h)/2});
 		x += size;
 	}
 	else {
-		text = getCachedText(font_t, btxt, gray);
+		text = TTF_RenderUTF8_Blended(font_t, btxt, gray);
 		GFX_blitPillShape(surface, pill_button, SDL_MapRGB(surface->format, WHITE_TRIAD), x, y, size/2+text->w);
 		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+size/4,y+(size-text->h)/2});
 		x += size/2 + text->w;
 	}
+	SDL_FreeSurface(text);
 
-	text = getCachedText(font_p, htxt, white);
+	text = TTF_RenderUTF8_Blended(font_p, htxt, white);
 	SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){x+Screen.group.button_margin,y+(size-text->h)/2});
+	SDL_FreeSurface(text);
 }
 int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right) {
 	int width = Screen.group.button_margin;
@@ -211,13 +181,14 @@ int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right) {
 	}
 	return width;
 }
-static void blitHardwareBattery(SDL_Surface* surface, int x, int y, int charging, int charge) {
-	if (charging) {
+static void blitHardwareBattery(SDL_Surface* surface, int x, int y) {
+	if (isCharging()) {
 		SDL_BlitSurface(hw_battery, NULL, surface, &(SDL_Rect){x,y});
 		SDL_BlitSurface(hw_battery_bolt, NULL, surface, &(SDL_Rect){x+4,y+3});
 		return;
 	}
 
+	int charge = getInt("/tmp/battery");
 	SDL_Surface* fill = charge<=17 ? hw_battery_fill_low : hw_battery_fill;
 	SDL_Surface* line = charge<=10 ? hw_battery_low : hw_battery;
 	SDL_BlitSurface(line, NULL, surface, &(SDL_Rect){x,y});
@@ -228,7 +199,8 @@ static void blitHardwareBattery(SDL_Surface* surface, int x, int y, int charging
 	int ox = fill->w - w;
 	SDL_BlitSurface(fill, &(SDL_Rect){ox,0,w,fill->h}, surface, &(SDL_Rect){x+4+ox,y+3});
 }
-int GFX_blitHardwareGroup(SDL_Surface* surface, int wifi_state, int charging, int charge) {
+int GFX_blitHardwareGroup(SDL_Surface* surface) {
+	int wifi_state = getWifiState();
 	SDL_Surface* wifi = wifi_state==2 ? hw_wifi : (wifi_state==1 ? hw_wifi_off : NULL);
 
 	int width = Screen.group.size;
@@ -242,7 +214,7 @@ int GFX_blitHardwareGroup(SDL_Surface* surface, int wifi_state, int charging, in
 		SDL_BlitSurface(wifi, NULL, surface, &(SDL_Rect){x+Screen.group.inset,y+(Screen.group.size-wifi->h)/2});
 		battery_x = x + width - Screen.group.inset - hw_battery->w;
 	}
-	blitHardwareBattery(surface, battery_x, y+(Screen.group.size-hw_battery->h)/2, charging, charge);
+	blitHardwareBattery(surface, battery_x, y+(Screen.group.size-hw_battery->h)/2);
 	return width;
 }
 int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_value, int max_value) {
@@ -345,15 +317,7 @@ int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int wi
 	return w;
 }
 
-static TTF_Font* getTextFont(int size) {
-	return size==0?font_s:(size==1?font_m:(size==2?font_l:font_p));
-}
-static SDL_Color getTextColor(int color) {
-	return color==-1?disabled:(color==1?dark_text:(color==2?black:(color==3?gray:white)));
-}
 SDL_Surface* GFX_getText(char* text, int size, int color) {
-	return TTF_RenderUTF8_Blended(getTextFont(size), text, getTextColor(color));
-}
-SDL_Surface* GFX_getCachedText(char* text, int size, int color) {
-	return getCachedText(getTextFont(size), text, getTextColor(color));
+	TTF_Font* font = size==0?font_s:(size==1?font_m:(size==2?font_l:font_p));
+	return TTF_RenderUTF8_Blended(font, text, color==-1?disabled:(color==1?dark_text:(color==2?black:(color==3?gray:white))));
 }

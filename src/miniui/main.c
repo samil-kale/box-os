@@ -19,7 +19,6 @@
 #include <errno.h>
 #include <netdb.h>
 #include <strings.h>
-#include <time.h>
 #include <zlib.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/net_sockets.h>
@@ -318,16 +317,15 @@ static void Directory_jump(Directory* self, int selected) { // selects any entry
 	self->selected = selected;
 }
 #define kSpring 16 // per second, how fast the carousel follows the selection
-#define kSettled 0.0005 // of an entry, a quarter of a pixel when a shelf slides in, the spring stops there
 static int Directory_turn(Directory* self, double dt) { // moves the carousel towards the selected entry like a critically damped spring, returns 1 while it moves
-	if (fabs(self->position-self->selected)<=kSettled && fabs(self->velocity)<=kSpring*kSettled) return 0; // the velocity is about kSpring times the distance as it settles
+	if (fabs(self->position-self->selected)<=0.0005 && fabs(self->velocity)<=0.0005) return 0;
 	double h = dt / 4;
 	for (int i=0; i<4; i++) {
 		double acceleration = -kSpring*kSpring*(self->position-self->selected) - 2*kSpring*self->velocity;
 		self->velocity += acceleration * h;
 		self->position += self->velocity * h;
 	}
-	if (fabs(self->position-self->selected)<kSettled && fabs(self->velocity)<kSpring*kSettled) {
+	if (fabs(self->position-self->selected)<0.0005 && fabs(self->velocity)<0.0005) {
 		self->position = self->selected;
 		self->velocity = 0;
 	}
@@ -1609,7 +1607,7 @@ static inline uint16_t shade(uint16_t c, int brightness) { // 256 keeps the colo
 	if (b>31) b = 31;
 	return (r << 11) | (g << 5) | b;
 }
-static void blitFace(uint16_t* pixels, int pitch, int top, int bottom, uint16_t* texture, int tw, int th, Corner* a, Corner* b, float horizon, float scale, float camera, int brightness, int edge, float edge_amount) { // column by column from corner a (u=0) to b (u=tw) and its reflection, only the rows from top to bottom, edge=1:bright at a,2:bright at b, edge_amount: how bright, 0 to 1
+static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int th, Corner* a, Corner* b, float horizon, float scale, float camera, int brightness, int edge, float edge_amount) { // column by column from corner a (u=0) to b (u=tw) and its reflection, edge=1:bright at a,2:bright at b, edge_amount: how bright, 0 to 1
 	float span = b->x - a->x;
 	if (span<0.01f) return; // seen from behind, or edge on
 	float iwa = 1 / a->w;
@@ -1618,7 +1616,6 @@ static void blitFace(uint16_t* pixels, int pitch, int top, int bottom, uint16_t*
 	float yba = horizon + (scale * camera * a->k);
 	float ytb = horizon + (scale * (camera - th) * b->k);
 	float ybb = horizon + (scale * camera * b->k);
-	if (fminf(yta, ytb)>=bottom || fmaxf(yba + ((yba - yta) * kReflection), ybb + ((ybb - ytb) * kReflection))<top) return; // neither it nor its reflection reaches these rows
 	int x0 = ceilf(fminf(a->x, b->x) - 0.5f);
 	int x1 = ceilf(fmaxf(a->x, b->x) - 0.5f);
 	if (x0<0) x0 = 0;
@@ -1640,59 +1637,38 @@ static void blitFace(uint16_t* pixels, int pitch, int top, int bottom, uint16_t*
 		if ((edge==1 && t*aspan<1) || (edge==2 && (1-t)*aspan<1)) bright = edge_brightness;
 		uint16_t* column = texture + (u * th);
 		float vs = th / height;
-		int step = vs * 65536; // of the texture row from one screen row to the next, 16.16 fixed point like the rows below
 		int y0 = ceilf(yt - 0.5f);
 		int y1 = ceilf(yb - 0.5f);
-		if (y0<top) y0 = top;
-		if (y1>bottom) y1 = bottom;
-		if (y1>y0) {
-			int v = (y0 + 0.5f - yt) * vs * 65536;
-			uint16_t* pixel = pixels + (y0 * pitch) + x;
-			for (int y=y0; y<y1; y++) {
-				int row = v >> 16;
-				if (row>=th) row = th-1;
-				*pixel = shade(column[row], bright);
-				pixel += pitch;
-				v += step;
-			}
+		if (y0<0) y0 = 0;
+		if (y1>Screen.height) y1 = Screen.height;
+		for (int y=y0; y<y1; y++) {
+			int v = (y + 0.5f - yt) * vs;
+			if (v>=th) v = th-1;
+			pixels[(y * pitch) + x] = shade(column[v], bright);
 		}
 
 		// mirrored under the box, darker towards the floor
 		int r0 = ceilf(yb - 0.5f);
 		int r1 = ceilf(yb + (height * kReflection) - 0.5f);
-		if (r0<top) r0 = top;
-		if (r1>bottom) r1 = bottom;
-		if (r1>r0) {
-			float d = (r0 + 0.5f - yb) / height; // below the bottom edge, in heights of the box
-			int depth = d * th * 65536; // the texture row from the bottom
-			int fading = brightness * 0.32f * (1 - (d / kReflection)) * 65536; // the brightness
-			int fade = brightness * 0.32f / (kReflection * height) * 65536; // of the brightness from one screen row to the next
-			uint16_t* pixel = pixels + (r0 * pitch) + x;
-			for (int y=r0; y<r1; y++) {
-				int row = th - 1 - (depth >> 16);
-				if (row<0) row = 0;
-				int reflection_brightness = fading >> 16;
-				if (reflection_brightness<0) reflection_brightness = 0;
-				*pixel = shade(column[row], reflection_brightness);
-				pixel += pitch;
-				depth += step;
-				fading -= fade;
-			}
+		if (r0<0) r0 = 0;
+		if (r1>Screen.height) r1 = Screen.height;
+		for (int y=r0; y<r1; y++) {
+			float d = (y + 0.5f - yb) / height;
+			int v = th - 1 - (int)(d * th);
+			if (v<0) v = 0;
+			int reflection_brightness = brightness * 0.32f * (1 - (d / kReflection));
+			if (reflection_brightness<0) reflection_brightness = 0;
+			pixels[(y * pitch) + x] = shade(column[v], reflection_brightness);
 		}
 	}
 }
-static void blitLid(uint16_t* pixels, int pitch, int top, int bottom, float* xs, float* ys, uint16_t color) { // filled column by column between the edges of the quad, only the rows from top to bottom
+static void blitLid(uint16_t* pixels, int pitch, float* xs, float* ys, uint16_t color) { // filled column by column between the edges of the quad
 	float min_x = xs[0];
 	float max_x = xs[0];
-	float min_y = ys[0];
-	float max_y = ys[0];
 	for (int i=1; i<4; i++) {
 		if (xs[i]<min_x) min_x = xs[i];
 		if (xs[i]>max_x) max_x = xs[i];
-		if (ys[i]<min_y) min_y = ys[i];
-		if (ys[i]>max_y) max_y = ys[i];
 	}
-	if (min_y>=bottom || max_y<top) return; // it doesn't reach these rows
 	int x0 = ceilf(min_x - 0.5f);
 	int x1 = ceilf(max_x - 0.5f);
 	if (x0<0) x0 = 0;
@@ -1711,8 +1687,8 @@ static void blitLid(uint16_t* pixels, int pitch, int top, int bottom, float* xs,
 		if (lo>hi) continue;
 		int y0 = ceilf(lo - 0.5f);
 		int y1 = ceilf(hi - 0.5f);
-		if (y0<top) y0 = top;
-		if (y1>bottom) y1 = bottom;
+		if (y0<0) y0 = 0;
+		if (y1>Screen.height) y1 = Screen.height;
 		for (int y=y0; y<y1; y++) {
 			pixels[(y * pitch) + x] = color;
 		}
@@ -1735,7 +1711,7 @@ typedef struct Placed { // a box where it stands this frame
 static int getBrightness(float light, float dim) {
 	return (256 * light * dim) + 0.5f;
 }
-static void blitBox(uint16_t* pixels, int pitch, int top, int bottom, Placed* placed) { // only the rows from top to bottom
+static void blitBox(uint16_t* pixels, int pitch, Placed* placed) {
 	Box* box = placed->box;
 	float camera = box->height + Screen.main.carousel.lid; // above the floor, so the lid shows
 	float horizon = placed->floor_y - (placed->scale * camera);
@@ -1757,16 +1733,16 @@ static void blitBox(uint16_t* pixels, int pitch, int top, int bottom, Placed* pl
 			xs[i] = corner->x;
 			ys[i] = horizon + (placed->scale * (camera - box->height) * corner->k);
 		}
-		blitLid(pixels, pitch, top, bottom, xs, ys, shade(box->lid, getBrightness(getLight(1, 0), placed->dim)));
+		blitLid(pixels, pitch, xs, ys, shade(box->lid, getBrightness(getLight(1, 0), placed->dim)));
 	}
 	if (box->depth>0 && placed->angle>0.0001f) {
-		blitFace(pixels, pitch, top, bottom, box->spine, box->depth, box->height, &corners[kBackLeft], &corners[kFrontLeft], horizon, placed->scale, camera, getBrightness(getLight(0, s) * 0.85f, placed->dim), 2, edge_amount);
+		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kBackLeft], &corners[kFrontLeft], horizon, placed->scale, camera, getBrightness(getLight(0, s) * 0.85f, placed->dim), 2, edge_amount);
 	}
 	if (box->depth>0 && placed->angle<-0.0001f) {
-		blitFace(pixels, pitch, top, bottom, box->spine, box->depth, box->height, &corners[kFrontRight], &corners[kBackRight], horizon, placed->scale, camera, getBrightness(getLight(0, -s) * 0.85f, placed->dim), 1, edge_amount);
+		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kFrontRight], &corners[kBackRight], horizon, placed->scale, camera, getBrightness(getLight(0, -s) * 0.85f, placed->dim), 1, edge_amount);
 	}
 	int edge = placed->angle>0.0001f ? 1 : (placed->angle<-0.0001f ? 2 : 0); // the corner towards the middle
-	blitFace(pixels, pitch, top, bottom, box->front, box->width, box->height, &corners[kFrontLeft], &corners[kFrontRight], horizon, placed->scale, camera, getBrightness(getLight(0, c), placed->dim), edge, edge_amount);
+	blitFace(pixels, pitch, box->front, box->width, box->height, &corners[kFrontLeft], &corners[kFrontRight], horizon, placed->scale, camera, getBrightness(getLight(0, c), placed->dim), edge, edge_amount);
 }
 
 static float lerp(float a, float b, float f) {
@@ -1878,12 +1854,8 @@ static void Carousel_blit(SDL_Surface* surface, float zoom) { // the boxes and t
 	qsort(placed, count, sizeof(Placed), Placed_compare); // the nearer boxes cover the farther ones
 
 	if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
-	#define kBandHeight 64 // rows, the boxes are drawn band by band: a column of the screen doesn't stay in the cache, one of a band does
-	for (int top=0; top<Screen.height; top+=kBandHeight) {
-		int bottom = top+kBandHeight<Screen.height ? top+kBandHeight : Screen.height;
-		for (int i=0; i<count; i++) {
-			blitBox(surface->pixels, surface->pitch / 2, top, bottom, &placed[i]);
-		}
+	for (int i=0; i<count; i++) {
+		blitBox(surface->pixels, surface->pitch / 2, &placed[i]);
 	}
 	if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
 
@@ -1893,9 +1865,10 @@ static void Carousel_blit(SDL_Surface* surface, float zoom) { // the boxes and t
 		Entry* entry = dir->entries->items[dir->selected];
 		char* name = entry->unique ? entry->unique : entry->name;
 		trimSortingMeta(&name);
-		SDL_Surface* text = GFX_getCachedText(name, 1, 0);
+		SDL_Surface* text = GFX_getText(name, 1, 0);
 		if (!text) continue;
 		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){(Screen.width - text->w) / 2, floorf(Screen.main.carousel.title_y + oys[i] + 0.5f)});
+		SDL_FreeSurface(text);
 	}
 }
 static void Carousel_fade(SDL_Surface* surface, float amount) { // the whole screen towards black, 1 is black
@@ -3389,11 +3362,12 @@ static void blitTitle(SDL_Surface* surface, char* name, int group_width) { // li
 	int i = 0;
 	for (; name[i] && i<(int)sizeof(upper)-1; i++) upper[i] = toupper((unsigned char)name[i]);
 	upper[i] = '\0';
-	SDL_Surface* title = GFX_getCachedText(upper, 3, 0);
+	SDL_Surface* title = GFX_getText(upper, 3, 0);
 	int max_width = Screen.width - (2 * Screen.group.padding) - group_width - (2 * Screen.menu.title.ox);
 	int title_width = title->w<max_width ? title->w : max_width;
 	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), Screen.group.padding, Screen.group.padding, title_width + (2 * Screen.menu.title.ox));
 	SDL_BlitSurface(title, &(SDL_Rect){0,0,max_width,title->h}, surface, &(SDL_Rect){Screen.group.padding+Screen.menu.title.ox,Screen.group.padding+(Screen.group.size-title->h)/2});
+	SDL_FreeSurface(title);
 }
 static void blitBar(SDL_Surface* surface, int x, int y, int value, int min_value, int max_value, int selected) {
 	SDL_Surface* track = selected ? bar_gray : bar_dark_gray;
@@ -3668,30 +3642,6 @@ static void Password_blit(SDL_Surface* surface, int group_width) {
 	}
 }
 
-static int readHardware(int* charging, int* charge, int* wifi_state) { // what the pill at the top right shows, returns 1 when it changed
-	int now_charging = isCharging();
-	int now_charge = getInt("/tmp/battery");
-	int now_wifi_state = getWifiState();
-	int changed = *charging!=now_charging || *charge!=now_charge || *wifi_state!=now_wifi_state;
-	*charging = now_charging;
-	*charge = now_charge;
-	*wifi_state = now_wifi_state;
-	return changed;
-}
-static double getSeconds(void) { // of a monotonic clock, for the motion: SDL_GetTicks() counts whole milliseconds
-	struct timespec ts;
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return ts.tv_sec + (ts.tv_nsec / 1e9);
-}
-static int (*_GFX_WaitFlipped)(void) = (void*)-1;
-static int waitFlipped(void) { // until the display shows the frame flipped last, returns 0 when it can't wait for it
-	if (_GFX_WaitFlipped == (void*)-1) {
-		void* self = dlopen(NULL, RTLD_LAZY);
-		_GFX_WaitFlipped = self ? dlsym(self, "GFX_WaitFlipped") : NULL; // in our SDL, not in the toolchain's
-	}
-	return _GFX_WaitFlipped ? _GFX_WaitFlipped() : 0;
-}
-
 ///////////////////////////////////////
 
 int main (int argc, char *argv[]) {
@@ -3734,14 +3684,14 @@ int main (int argc, char *argv[]) {
 	unsigned long setting_start = 0;
 	unsigned long cancel_start = SDL_GetTicks();
 	unsigned long power_start = 0;
-	int wifi_state = getWifiState();
+	unsigned long wifi_start = 0;
+	int wifi_state = -1;
 	int group_width = 0; // of the pill at the top right, the first row ends there
 	unsigned long launch_start = 0; // of the launch animation, 0 without
-	double prior_frame_time = getSeconds();
+	unsigned long prior_frame_start = SDL_GetTicks();
 	Entry* resume_entry = NULL; // the hint shows whether it resumes
 	while (!quit) {
 		unsigned long frame_start = SDL_GetTicks();
-		double frame_time = getSeconds();
 		
 		Input_poll();
 			
@@ -3977,11 +3927,10 @@ int main (int argc, char *argv[]) {
 			}
 		}
 
-		double dt = frame_time - prior_frame_time;
+		double dt = (frame_start - prior_frame_start) / 1000.0;
 		if (dt>0.05) dt = 0.05; // eg. after sleep
-		prior_frame_time = frame_time;
-		int moving = Carousel_turn(dt);
-		if (moving) dirty = 1;
+		prior_frame_start = frame_start;
+		if (Carousel_turn(dt)) dirty = 1;
 		if (page==kPageGames && !launch_start && Carousel_load()) dirty = 1;
 		if (Covers_update() && (page==kPageSettings || page==kPageScraper)) dirty = 1;
 
@@ -3989,9 +3938,19 @@ int main (int argc, char *argv[]) {
 		if (Input_anyPressed()) cancel_start = now;
 
 		#define kChargeDelay 1000
+		int charge_changed = 0;
 		int battery_empty = 0;
-		if ((dirty && !moving) || now-charge_start>=kChargeDelay) { // while the carousel turns once a second is enough
-			if (readHardware(&was_charging, &was_charge, &wifi_state)) dirty = 1;
+		if (dirty || now-charge_start>=kChargeDelay) {
+			int is_charging = isCharging();
+			if (was_charging!=is_charging) {
+				was_charging = is_charging;
+				dirty = 1;
+			}
+			int charge = getInt("/tmp/battery");
+			if (was_charge!=charge) {
+				was_charge = charge;
+				charge_changed = 1;
+			}
 			battery_empty = isBatteryEmpty();
 			charge_start = now;
 		}
@@ -4012,8 +3971,14 @@ int main (int argc, char *argv[]) {
 			fauxSleep();
 			cancel_start = SDL_GetTicks();
 			power_start = 0;
-			readHardware(&was_charging, &was_charge, &wifi_state); // what changed while it slept
 			dirty = 1;
+		}
+
+		#define kWifiCheckDelay 1000
+		if (!dirty && now-wifi_start>=kWifiCheckDelay) {
+			if (getWifiState() != wifi_state)
+				dirty = 1;
+			wifi_start = now; // once per second, not every frame
 		}
 
 		#define kNetworksDelay 1000
@@ -4029,6 +3994,8 @@ int main (int argc, char *argv[]) {
 			networks_start = now;
 			dirty = 1;
 		}
+
+		if (charge_changed) dirty = 1;
 
 		int old_setting = show_setting;
 		int old_value = setting_value;
@@ -4081,7 +4048,9 @@ int main (int argc, char *argv[]) {
 				group_width = GFX_blitSettingsGroup(screen, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
 			}
 			else {
-				group_width = GFX_blitHardwareGroup(screen, wifi_state, was_charging, was_charge);
+				group_width = GFX_blitHardwareGroup(screen);
+				wifi_start = now;
+				wifi_state = lastWifiState;
 			}
 
 			if (page==kPageSettings) {
@@ -4170,17 +4139,14 @@ int main (int argc, char *argv[]) {
 			}
 		}
 
-		int flipped = dirty;
 		if (dirty) {
 			SDL_Flip(screen);
 			dirty = 0;
 		}		
-		// slow down to the display, the next frame starts as this one shows, without a frame to 60fps
-		if (!flipped || !waitFlipped()) {
-			unsigned long frame_duration = SDL_GetTicks() - frame_start;
-			#define kTargetFrameDuration 17
-			if (frame_duration<kTargetFrameDuration) SDL_Delay(kTargetFrameDuration-frame_duration);
-		}
+		// slow down to 60fps
+		unsigned long frame_duration = SDL_GetTicks() - frame_start;
+		#define kTargetFrameDuration 17
+		if (frame_duration<kTargetFrameDuration) SDL_Delay(kTargetFrameDuration-frame_duration);
 	}
 
 	SDL_FillRect(screen, NULL, 0);

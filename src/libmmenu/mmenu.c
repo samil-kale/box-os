@@ -653,7 +653,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 				group_width = GFX_blitSettingsGroup(screen, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
 			}
 			else {
-				group_width = GFX_blitHardwareGroup(screen, getWifiState(), was_charging, was_charge);
+				group_width = GFX_blitHardwareGroup(screen);
 			}
 
 			// title
