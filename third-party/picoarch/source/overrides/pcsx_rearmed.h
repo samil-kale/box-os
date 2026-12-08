@@ -16,10 +16,15 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.info = "When 'Frameskip' is set to 'Threshold', sets how low the audio buffer can get before frames will be skipped.",
 	},
 	{
-		.key = "pcsx_rearmed_frameskip",
+		.key = "pcsx_rearmed_frameskip_interval",
 		.desc = "FS Interval",
 		.info = "Specifies the maximum number of frames that can be skipped before a new frame is rendered.",
 		.default_value = "4"
+	},
+	{
+		.key = "pcsx_rearmed_memcard1",
+		.default_value = "libretro",
+		.blocked = true
 	},
 	{
 		.key = "pcsx_rearmed_memcard2",
@@ -31,12 +36,49 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.info = "If disabled, turns off the dithering pattern the PSX applies to combat color banding.",
 		.default_value = "enabled",
 	},
-	
+	{
+		.key = "pcsx_rearmed_display_info",
+		.desc = "Info Notifications",
+	},
+	{
+		.key = "pcsx_rearmed_fractional_framerate",
+		.desc = "Fractional FPS",
+	},
+	{
+		.key = "pcsx_rearmed_rgb32_output",
+		.default_value = "disabled",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_gpu_slow_llists",
+		.desc = "Slow Linked Lists",
+	},
+	{
+		.key = "pcsx_rearmed_show_overscan",
+		.desc = "Horizontal Overscan",
+	},
+	{
+		.key = "pcsx_rearmed_screen_centering",
+		.desc = "Screen Centering",
+	},
+	{
+		.key = "pcsx_rearmed_screen_centering_x",
+		.desc = "Manual Position X",
+	},
+	{
+		.key = "pcsx_rearmed_screen_centering_y",
+		.desc = "Manual Position Y",
+	},
+	{
+		.key = "pcsx_rearmed_screen_centering_h_adj",
+		.desc = "Manual Height Adj.",
+	},
+
 	// TODO: don't apply to TRIMUI
 
 	{
-		.key = "pcsx_rearmed_neon_interlace_enable",
-		.default_value = "disabled",
+		.key = "pcsx_rearmed_neon_interlace_enable_v2",
+		.default_value = "auto",
 		.blocked = true
 	},
 	{
@@ -77,10 +119,6 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.desc = "Lazy Screen Update",
 	},
 	{
-		.key = "pcsx_rearmed_gpu_peops_old_frame_skip",
-		.desc = "Old Frameskip",
-	},
-	{
 		.key = "pcsx_rearmed_gpu_peops_repeated_triangles",
 		.desc = "Rep. Triangles",
 	},
@@ -109,41 +147,7 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.key = "pcsx_rearmed_gpu_unai_fast_lighting",
 		.desc = "Fast Lighting",
 	},
-	{
-		.key = "pcsx_rearmed_gpu_unai_ilace_force",
-		.desc = "Forced Interlace",
-	},
-	{
-		.key = "pcsx_rearmed_gpu_unai_pixel_skip",
-		.desc = "Pixel Skip",
-	},
-	{
-		.key = "pcsx_rearmed_gpu_unai_scale_hires",
-		.desc = "Hi-Res Scaling",
-	},
-	{
-		.key = "pcsx_rearmed_gpu_thread_rendering",
-		.info = "Runs GPU commands in a thread. Sync waits for drawing to finish before vsync. Async will not wait unless there's another frame behind it."
-	},
-	
-	{
-		.key = "pcsx_rearmed_pe2_fix",
-		.desc = "PE 2/VH 1/2 Fix",
-		.info = "Fixes Parasite Eve 2 / Vandal Hearts 1 / 2."
-	},
-	{
-		.key = "pcsx_rearmed_inuyasha_fix",
-		.desc = "InuYasha Battle Fix",
-	},
-	{
-		.key = "pcsx_rearmed_async_cd",
-		.desc = "CD Access (Restart)",
-		.info = "Method used to read data from disk. 'Asynchronous' can reduce stuttering on devices with slow storage. 'Precache' loads disk image into memory (CHD only)."
-	},
-	{
-		.key = "pcsx_rearmed_spuirq",
-		.desc = "SPU IRQ Always",
-	},
+
 	{
 		.key = "pcsx_rearmed_nosmccheck",
 		.desc = "Disable SMC Checks",
@@ -157,7 +161,16 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.desc = "Disable GTE Flags",
 	},
 	{
-		.key = "pcsx_rearmed_show_other_input_settings",
+		.key = "pcsx_rearmed_nolddelay",
+		.desc = "Disable Pipe Delays",
+	},
+	{
+		.key = "pcsx_rearmed_show_input_settings",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_analog_combo",
+		.default_value = "disabled",
 		.blocked = true
 	},
 	{
@@ -173,11 +186,15 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 	// 	.blocked = true
 	// },
 	{
-		.key = "pcsx_rearmed_display_internal_fps",
+		.key = "pcsx_rearmed_display_fps_v2",
 		.blocked = true
 	},
 	{
 		.key = "pcsx_rearmed_icache_emulation",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_exception_emulation",
 		.blocked = true
 	},
 	{ NULL }

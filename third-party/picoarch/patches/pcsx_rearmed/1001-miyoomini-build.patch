@@ -1,21 +1,8 @@
-diff --git a/Makefile b/Makefile
-index 6a83f46..d165a1c 100644
---- a/Makefile
-+++ b/Makefile
-@@ -5,6 +5,8 @@ TARGET ?= pcsx
- CFLAGS += -Wall -Iinclude -ffast-math
- ifeq ($(DEBUG), 1)
- CFLAGS += -O0 -ggdb
-+else ifneq (,$(OPTIMIZE))
-+CFLAGS += $(OPTIMIZE)
- else
- ifeq ($(platform), $(filter $(platform), vita ctr))
- CFLAGS += -O3 -DNDEBUG
 diff --git a/Makefile.libretro b/Makefile.libretro
-index 4c60462..3a91f1e 100644
+index 72e6ede..a667e3a 100644
 --- a/Makefile.libretro
 +++ b/Makefile.libretro
-@@ -363,6 +363,25 @@ else ifeq ($(platform), rpi4_64)
+@@ -539,6 +539,24 @@ else ifeq ($(platform), rpi4_64)
          fpic := -fPIC
          CFLAGS += -march=armv8-a+crc+simd -mtune=cortex-a72 -ftree-vectorize
  
@@ -31,9 +18,8 @@ index 4c60462..3a91f1e 100644
 +		# LDFLAGS += -s
 +	endif
 +	CPU_ARCH := arm
-+	OPTIMIZE := -Ofast -DNDEBUG
 +
-+	HAVE_NEON = 1
++	HAVE_NEON_ASM = 1
 +	ARCH = arm
 +	BUILTIN_GPU = neon
 +	DYNAREC = ari64

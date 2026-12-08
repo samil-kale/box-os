@@ -57,8 +57,8 @@ gambatte_REVISION = b14881d382d251c75dcf465ccc9e0f1e1bb39ca9 # known good revisi
 gpsp_REVISION = 5819380c2ffb0900219d700a382ee68c464ebb99 # known good revision
 
 pcsx_rearmed_MAKEFILE = Makefile.libretro
-pcsx_rearmed_REPO = https://github.com/anzz1/pcsx_rearmed
-pcsx_rearmed_REVISION = 1ebc39a15e11f794548bb8c377c57bd2129550e3 # known good revision
+pcsx_rearmed_REPO = https://github.com/libretro/pcsx_rearmed
+pcsx_rearmed_REVISION = 739260736b4d6ab22921ffd2391762476199c434 # known good revision
 
 picodrive_REPO = https://github.com/irixxxx/picodrive
 picodrive_MAKEFILE = Makefile.libretro
