@@ -319,5 +319,5 @@ int GFX_blitText(SDL_Surface* surface, char* str, int size, int x, int y, int wi
 
 SDL_Surface* GFX_getText(char* text, int size, int color) {
 	TTF_Font* font = size==0?font_s:(size==1?font_m:(size==2?font_l:font_p));
-	return TTF_RenderUTF8_Blended(font, text, color==1?dark_text:(color==2?black:(color==3?gray:white)));
+	return TTF_RenderUTF8_Blended(font, text, color==-1?disabled:(color==1?dark_text:(color==2?black:(color==3?gray:white))));
 }

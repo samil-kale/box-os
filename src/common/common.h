@@ -283,7 +283,7 @@ void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, i
 void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width, int height); // white, centered in rect, multiline okay!
 int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray,2:black,3:gray, no multiline
 
-SDL_Surface* GFX_getText(char* text, int size, int color); // size=0:small,1:medium,2:large,3:pill color=0:white,1:dark text,2:black,3:gray
+SDL_Surface* GFX_getText(char* text, int size, int color); // size=0:small,1:medium,2:large,3:pill color=-1:disabled,0:white,1:dark text,2:black,3:gray
 
 void waitForWake(void);
 void fauxSleep(void);

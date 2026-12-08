@@ -2351,8 +2351,6 @@ static int covers_system_count = 0;
 static int covers_scanned = 0; // the counts are current
 static Array* covers_not_found = NULL; // paths of the covers libretro has no box for, until MiniUI quits
 static int covers_region = 0; // preferred, $USERDATA_PATH/.miniui/covers_region.txt keeps it
-static int covers_selected = 1; // row, 0:the region,1:all systems,2 on:a system
-static int covers_start = 0; // first visible row
 
 static pthread_t covers_thread; // downloads, starts the one that saves
 static pthread_mutex_t covers_mutex = PTHREAD_MUTEX_INITIALIZER; // guards what the threads share
@@ -3262,17 +3260,17 @@ enum {
 	kPageSettings,
 	kPageNetworks,
 	kPagePassword,
-	kPageCovers,
+	kPageScraper,
 };
 
 enum {
 	kSettingWifi,
-	kSettingNetwork, // from here to kSettingCovers only shown with wifi on
+	kSettingNetwork, // from here to kSettingPowerSave only shown with wifi on
 	kSettingIp,
 	kSettingFtp,
 	kSettingNtp,
 	kSettingPowerSave,
-	kSettingCovers,
+	kSettingScraper,
 	kSettingBrightness,
 	kSettingVolume,
 	kSettingPowerButton,
@@ -3295,6 +3293,8 @@ static int settings_selected = 0;
 static int settings_start = 0; // first visible row
 static int network_selected = 0;
 static int network_start = 0; // first visible row
+static int scraper_selected = 1; // row, 0:the region,1:all systems,2 on:a system
+static int scraper_start = 0; // first visible row
 static char password[kMaxPassword+1];
 static int key_layer = 0;
 static int key_row = 0;
@@ -3381,7 +3381,7 @@ static int Settings_getRows(int* rows) { // the settings shown, returns their nu
 	int count = 0;
 	int wifi_on = isWifiOn();
 	for (int i=0; i<kSettingCount; i++) {
-		if (!wifi_on && i>=kSettingNetwork && i<=kSettingCovers) continue;
+		if (!wifi_on && i>=kSettingNetwork && i<=kSettingPowerSave) continue;
 		rows[count++] = i;
 	}
 	return count;
@@ -3405,12 +3405,13 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 	int wifi_on = isWifiOn();
 	if (wifi_on) Wifi_updateStatus();
 
-	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Power save", "Covers", "Brightness", "Volume", "Power button", "Info"};
+	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Power save", "Scraper", "Brightness", "Volume", "Power button", "Info"};
 	int rows[kSettingCount];
 	int count = Settings_getRows(rows);
 	for (int j=0; j<Screen.main.list.row_count && settings_start+j<count; j++) {
 		int i = rows[settings_start+j];
 		int selected = i==settings_selected;
+		int disabled = i==kSettingScraper && !wifi_on; // grayed out, it needs wifi
 
 		char* value = NULL;
 		char ip[16];
@@ -3427,7 +3428,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 			case kSettingFtp: value = Wifi_isServiceOn("ftp") ? "On" : "Off"; break;
 			case kSettingNtp: value = Wifi_isServiceOn("ntp") ? "On" : "Off"; break;
 			case kSettingPowerSave: value = Wifi_isPowerSaveOn() ? "On" : "Off"; break;
-			case kSettingCovers: value = Covers_getStatus(-1, 1, covers, sizeof(covers), &covers_done, &covers_total); break;
+			case kSettingScraper: value = wifi_on ? Covers_getStatus(-1, 1, covers, sizeof(covers), &covers_done, &covers_total) : "Needs WiFi"; break;
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
 			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
 			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
@@ -3441,8 +3442,8 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 		int value_x = Screen.settings.list.value_x;
 		int max_value_width = Screen.width - Screen.main.list.x - Screen.main.list.ox - value_x;
 
-		SDL_Surface* label_text = GFX_getText(labels[i], 2, selected ? 2 : 0);
-		SDL_Surface* value_text = value ? GFX_getText(value, 2, selected ? 1 : 3) : NULL;
+		SDL_Surface* label_text = GFX_getText(labels[i], 2, disabled ? -1 : (selected ? 2 : 0));
+		SDL_Surface* value_text = value ? GFX_getText(value, 2, disabled ? -1 : (selected ? 1 : 3)) : NULL;
 		int value_width = value_text ? (value_text->w<max_value_width ? value_text->w : max_value_width) : 0;
 
 		if (selected) {
@@ -3462,26 +3463,26 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 	}
 }
 
-static void Covers_open(void) { // the page, with the counts Settings read
+static void Scraper_open(void) { // the page, with the counts Settings read
 	Covers_ensureScanned();
 	int count = 2 + covers_system_count;
-	if (covers_selected>=count) covers_selected = count-1;
-	if (covers_start>covers_selected) covers_start = covers_selected;
+	if (scraper_selected>=count) scraper_selected = count-1;
+	if (scraper_start>scraper_selected) scraper_start = scraper_selected;
 }
-static void Covers_move(int step) { // to the next row, keeps it visible
+static void Scraper_move(int step) { // to the next row, keeps it visible
 	int count = 2 + covers_system_count; // the region, all systems, then a row per system
-	covers_selected = (covers_selected + count + step) % count;
+	scraper_selected = (scraper_selected + count + step) % count;
 	int row_count = Screen.main.list.row_count;
-	if (covers_selected<covers_start) covers_start = covers_selected;
-	else if (covers_selected>=covers_start+row_count) covers_start = covers_selected - row_count + 1;
+	if (scraper_selected<scraper_start) scraper_start = scraper_selected;
+	else if (scraper_selected>=scraper_start+row_count) scraper_start = scraper_selected - row_count + 1;
 }
-static void Covers_blit(SDL_Surface* surface, int group_width) {
-	blitTitle(surface, "Covers", group_width);
+static void Scraper_blit(SDL_Surface* surface, int group_width) {
+	blitTitle(surface, "Scraper", group_width);
 
 	int count = 2 + covers_system_count;
-	for (int j=0; j<Screen.main.list.row_count && covers_start+j<count; j++) {
-		int row = covers_start + j;
-		int selected = row==covers_selected;
+	for (int j=0; j<Screen.main.list.row_count && scraper_start+j<count; j++) {
+		int row = scraper_start + j;
+		int selected = row==scraper_selected;
 		char* label;
 		char status[64];
 		int done = -1;
@@ -3505,13 +3506,18 @@ static void Covers_blit(SDL_Surface* surface, int group_width) {
 		// from the right: the status, then the bar of the progress
 		int right = x + width - Screen.main.list.ox;
 		SDL_Surface* text = GFX_getText(status, 0, selected ? 1 : 3);
-		right -= text->w;
-		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){right,pill_y+(Screen.main.list.row_height-text->h)/2});
-		SDL_FreeSurface(text);
-		if (done>=0) {
-			right -= Screen.settings.networks.gap + Screen.group.bar.width;
+		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){right-text->w,pill_y+(Screen.main.list.row_height-text->h)/2});
+		if (done>=0) { // the count keeps the room of the widest of the load, 0 being the widest digit, so the bars stay put while they count
+			char widest[32];
+			snprintf(widest, sizeof(widest), "%i/%i", covers_total, covers_total);
+			for (char* c=widest; *c; c++) if (*c!='/') *c = '0';
+			SDL_Surface* room = GFX_getText(widest, 0, 3);
+			right -= (room->w>text->w ? room->w : text->w) + Screen.settings.networks.gap + Screen.group.bar.width;
+			SDL_FreeSurface(room);
 			blitBar(surface, right, pill_y + ((pill_menu->h - Screen.group.bar.height) / 2), done, 0, total, selected);
 		}
+		else right -= text->w;
+		SDL_FreeSurface(text);
 
 		int name_x = x + Screen.main.list.ox;
 		int max_width = right - Screen.settings.networks.gap - name_x;
@@ -3721,9 +3727,9 @@ int main (int argc, char *argv[]) {
 				else if (settings_selected==kSettingPowerSave) {
 					Wifi_togglePowerSave();
 				}
-				else if (settings_selected==kSettingCovers) {
-					page = kPageCovers;
-					Covers_open();
+				else if (settings_selected==kSettingScraper && isWifiOn()) {
+					page = kPageScraper;
+					Scraper_open();
 				}
 				else if (settings_selected==kSettingNetwork) {
 					page = kPageNetworks;
@@ -3784,25 +3790,25 @@ int main (int argc, char *argv[]) {
 				}
 			}
 		}
-		else if (page==kPageCovers) {
+		else if (page==kPageScraper) {
 			if (Input_justPressed(kButtonB)) {
 				page = kPageSettings;
 				dirty = 1;
 			}
 			else if (Input_justRepeated(kButtonUp)) {
-				Covers_move(-1);
+				Scraper_move(-1);
 				dirty = 1;
 			}
 			else if (Input_justRepeated(kButtonDown)) {
-				Covers_move(1);
+				Scraper_move(1);
 				dirty = 1;
 			}
-			else if (covers_selected==0 && (Input_justRepeated(kButtonLeft) || Input_justRepeated(kButtonRight))) {
+			else if (scraper_selected==0 && (Input_justRepeated(kButtonLeft) || Input_justRepeated(kButtonRight))) {
 				Covers_setRegion(Input_justRepeated(kButtonLeft) ? -1 : 1);
 				dirty = 1;
 			}
-			else if (covers_selected>0 && Input_justPressed(kButtonA)) {
-				int target = covers_selected - 2; // -1 for all
+			else if (scraper_selected>0 && Input_justPressed(kButtonA)) {
+				int target = scraper_selected - 2; // -1 for all
 				if (Covers_isLoadingTarget(target)) Covers_stop();
 				else if (Covers_getMissing(target)) Covers_load(target);
 				dirty = 1;
@@ -3926,7 +3932,7 @@ int main (int argc, char *argv[]) {
 		prior_frame_start = frame_start;
 		if (Carousel_turn(dt)) dirty = 1;
 		if (page==kPageGames && !launch_start && Carousel_load()) dirty = 1;
-		if (Covers_update() && (page==kPageSettings || page==kPageCovers)) dirty = 1;
+		if (Covers_update() && (page==kPageSettings || page==kPageScraper)) dirty = 1;
 
 		unsigned long now = SDL_GetTicks();
 		if (Input_anyPressed()) cancel_start = now;
@@ -4056,8 +4062,8 @@ int main (int argc, char *argv[]) {
 			else if (page==kPagePassword) {
 				Password_blit(screen, group_width);
 			}
-			else if (page==kPageCovers) {
-				Covers_blit(screen, group_width);
+			else if (page==kPageScraper) {
+				Scraper_blit(screen, group_width);
 			}
 			else {
 				char* name = stack->count>1 ? top->name : "Systems";
@@ -4080,7 +4086,7 @@ int main (int argc, char *argv[]) {
 				if (settings_selected==kSettingWifi || settings_selected==kSettingFtp || settings_selected==kSettingNtp || settings_selected==kSettingPowerSave || settings_selected==kSettingPowerButton) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","CHANGE", NULL }, 1);
 				}
-				else if (settings_selected==kSettingNetwork || settings_selected==kSettingCovers) {
+				else if (settings_selected==kSettingNetwork || (settings_selected==kSettingScraper && isWifiOn())) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
 				}
 				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume) {
@@ -4101,9 +4107,9 @@ int main (int argc, char *argv[]) {
 			else if (page==kPagePassword) {
 				GFX_blitButtonGroup(screen, (char*[]){ "B",password[0] ? "DELETE" : "BACK", "START","OK", NULL }, 1);
 			}
-			else if (page==kPageCovers) {
-				int target = covers_selected - 2; // -1 for all
-				if (covers_selected==0) {
+			else if (page==kPageScraper) {
+				int target = scraper_selected - 2; // -1 for all
+				if (scraper_selected==0) {
 					GFX_blitButtonGroup(screen, (char*[]){ "LEFT/RIGHT","CHANGE", NULL }, 1); // no room for B next to POWER OFF
 				}
 				else if (Covers_isLoadingTarget(target)) {
