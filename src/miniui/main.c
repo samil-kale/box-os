@@ -2007,7 +2007,7 @@ static void Carousel_quit(void) {
 
 // wifi, joins networks over the control interface of wpa_supplicant, which saves them in its config
 // WiFi.pak/wifi.sh switches the hardware and the services, $USERDATA_PATH/.wifi/wifi_on.txt keeps the setting,
-// ftp_on.txt and ntp_on.txt next to it those of FTP and NTP, powersave_off.txt that of the power save, on without it
+// ftp_on.txt next to it that of FTP, ntp_off.txt and powersave_off.txt those of NTP and the power save, on without them
 
 #define kWifiCtrlPath "/var/run/wpa_supplicant/wlan0"
 #define kWifiReplyPath "/tmp/miniui-wpa" // our end of the control interface
@@ -2093,7 +2093,7 @@ static void Wifi_toggle(void) {
 		Wifi_run("on");
 	}
 }
-static int Wifi_isServiceOn(char* service) { // ftp or ntp
+static int Wifi_isServiceOn(char* service) { // ftp
 	char path[256];
 	snprintf(path, sizeof(path), "%s/.wifi/%s_on.txt", Paths.userdataDir, service);
 	return exists(path);
@@ -2104,6 +2104,18 @@ static void Wifi_toggleService(char* service) {
 	if (exists(path)) unlink(path);
 	else touch(path);
 	Wifi_run(service); // starts or stops it to match
+}
+static int Wifi_isNtpOn(void) { // on unless ntp_off.txt
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.wifi/ntp_off.txt", Paths.userdataDir);
+	return !exists(path);
+}
+static void Wifi_toggleNtp(void) {
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.wifi/ntp_off.txt", Paths.userdataDir);
+	if (exists(path)) unlink(path);
+	else touch(path);
+	Wifi_run("ntp"); // starts or stops it to match
 }
 static int Wifi_isPowerSaveOn(void) { // on unless powersave_off.txt
 	char path[256];
@@ -2310,9 +2322,10 @@ enum {
 	kCoversErrorNone,
 	kCoversErrorNetwork,
 	kCoversErrorClock, // the server's certificate is not valid by the clock
+	kCoversErrorNtp, // the same with NTP off, which would set the clock
 	kCoversErrorLater, // GitHub's limit, or a server error
 };
-static char* covers_errors[] = {"", "No connection", "Check the clock", "Try again later"};
+static char* covers_errors[] = {"", "No connection", "Check the clock", "Check the clock (enable NTP)", "Try again later"};
 
 enum { // of the load
 	kCoversIdle,
@@ -2489,7 +2502,7 @@ static int Https_connect(Https* self, char* host) { // returns kCoversError*
 		if (result==0) break;
 		if ((result==MBEDTLS_ERR_SSL_WANT_READ || result==MBEDTLS_ERR_SSL_WANT_WRITE) && !Covers_stopping() && (waited+=kHttpPoll)<kHttpTimeout) continue;
 		int error = kCoversErrorNetwork;
-		if (result==MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && (mbedtls_ssl_get_verify_result(&self->ssl) & (MBEDTLS_X509_BADCERT_FUTURE | MBEDTLS_X509_BADCERT_EXPIRED))) error = kCoversErrorClock;
+		if (result==MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && (mbedtls_ssl_get_verify_result(&self->ssl) & (MBEDTLS_X509_BADCERT_FUTURE | MBEDTLS_X509_BADCERT_EXPIRED))) error = Wifi_isNtpOn() ? kCoversErrorClock : kCoversErrorNtp;
 		Https_close(self);
 		return error;
 	}
@@ -3465,7 +3478,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 			case kSettingNetwork: value = wifi_ssid[0] ? wifi_ssid : "Not connected"; break;
 			case kSettingIp: getWifiIp(ip, sizeof(ip)); value = ip[0] ? ip : "Not connected"; break;
 			case kSettingFtp: value = Wifi_isServiceOn("ftp") ? "On" : "Off"; break;
-			case kSettingNtp: value = Wifi_isServiceOn("ntp") ? "On" : "Off"; break;
+			case kSettingNtp: value = Wifi_isNtpOn() ? "On" : "Off"; break;
 			case kSettingPowerSave: value = Wifi_isPowerSaveOn() ? "On" : "Off"; break;
 			case kSettingScraper: value = wifi_on ? Covers_getStatus(-1, 1, covers, sizeof(covers), &covers_done, &covers_total) : "Needs WiFi"; break;
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
@@ -3760,7 +3773,7 @@ int main (int argc, char *argv[]) {
 					Wifi_toggleService("ftp");
 				}
 				else if (settings_selected==kSettingNtp) {
-					Wifi_toggleService("ntp");
+					Wifi_toggleNtp();
 				}
 				else if (settings_selected==kSettingPowerSave) {
 					Wifi_togglePowerSave();

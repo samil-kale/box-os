@@ -6,7 +6,7 @@
 DIR=$(dirname "$0")
 CONF=/appconfigs/wpa_supplicant.conf
 
-# the launcher switches FTP and NTP too, $USERDATA_PATH/.wifi/ftp_on.txt and ntp_on.txt keep the settings
+# the launcher switches FTP and NTP too, $USERDATA_PATH/.wifi/ftp_on.txt keeps the setting of FTP, NTP is on unless ntp_off.txt
 update_ftp() {
 	killall ftpd > /dev/null 2>&1
 	killall tcpsvd > /dev/null 2>&1
@@ -16,7 +16,7 @@ update_ftp() {
 }
 update_ntp() {
 	killall ntpd > /dev/null 2>&1
-	if [ -f "$USERDATA_PATH/.wifi/ntp_on.txt" ]; then
+	if [ ! -f "$USERDATA_PATH/.wifi/ntp_off.txt" ]; then
 		ntpd -p 216.239.35.12 -S "/sbin/hwclock -w -u" > /dev/null 2>&1 &
 	fi
 }
