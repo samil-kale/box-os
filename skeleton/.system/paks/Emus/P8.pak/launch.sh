@@ -2,7 +2,6 @@
 
 EMU_EXE=fake-08
 PERF_LEVEL=performance
-CORES_PATH=$(dirname "$0")
 
 ###############################
 

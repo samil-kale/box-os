@@ -27,9 +27,7 @@ ifeq "$(GCC_VER_GTE9_0)" "1"
   BUNDLE_LIBS=bundle
 endif
 
-all: lib sdl deps core emu payload readmes $(BUNDLE_LIBS) zip
-
-extras: emu
+all: lib sdl deps core emu payload $(BUNDLE_LIBS) zip
 
 lib:
 	cd ./src/libmsettings && make
@@ -56,15 +54,11 @@ emu:
 	cd ./third-party/picoarch && make platform=miyoomini -j
 	./bits/commits.sh > ./commits.txt
 
-readmes:
-	fmt -w 40 -s ./extras//README.txt > ./build/EXTRAS/README.txt
-
 payload:
 	rm -rf ./build
 	mkdir -p ./releases
 	mkdir -p ./build
 	cp -R ./skeleton/. ./build/PAYLOAD
-	cp -R ./extras/. ./build/EXTRAS
 	mv ./build/PAYLOAD/miyoo354/app/keymon.sh ./build/PAYLOAD/miyoo354/app/keymon
 	cd ./build && find . -type f -name '.keep' -delete
 	cd ./build && find . -type f -name '.DS_Store' -delete
@@ -92,8 +86,8 @@ payload:
 	cp ./third-party/picoarch/output/picodrive_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/mednafen_supafaust_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/fbalpha_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/fake-08_libretro.so ./build/EXTRAS/Emus/P8.pak/
-	cp ./third-party/picoarch/output/smsplus-gx_libretro.so ./build/EXTRAS/Emus/GG.pak/smsplus_libretro.so
+	cp ./third-party/picoarch/output/fake-08_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./third-party/picoarch/output/smsplus-gx_libretro.so ./build/PAYLOAD/.system/cores/smsplus_libretro.so
 
 bundle:
 	cp -L $(LIBC_LIB)/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/
@@ -114,7 +108,6 @@ zip:
 	cd ./build/PAYLOAD && zip -r MiniUI.zip .system .tmp_update
 	mv ./build/PAYLOAD/MiniUI.zip ./build/PAYLOAD/miyoo354/app/
 	cd ./build/PAYLOAD && zip -r ../../releases/$(RELEASE_NAME)-base.zip Bios Roms Saves miyoo354 COVERS.md
-	cd ./build/EXTRAS && zip -r ../../releases/$(RELEASE_NAME)-extras.zip Bios Emus Roms Saves README.txt
 	echo "$(RELEASE_NAME)" > ./build/latest.txt
 
 rezip: payload $(BUNDLE_LIBS) zip

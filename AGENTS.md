@@ -35,11 +35,11 @@ docker run --rm -v "$BUILD":/root/workspace/box-os "$IMAGE" /bin/bash -c \
 cp -n "$BUILD"/releases/*.zip "$SRC/releases/"
 ```
 
-It takes a few minutes and writes about 5000 lines, so run it in the background with a log. It succeeded if it exits with 0 and the log ends with `echo "box-os-<yyyymmdd>-<word>" > ./build/latest.txt`. The output is `releases/box-os-<yyyymmdd>-<word>-base.zip` and `-extras.zip`; `releases/` is gitignored. In the base zip the system is a nested archive, `miyoo354/app/MiniUI.zip`. Debian in WSL has no `unzip`, so read it with PowerShell's `System.IO.Compression.ZipFile`.
+It takes a few minutes and writes about 5000 lines, so run it in the background with a log. It succeeded if it exits with 0 and the log ends with `echo "box-os-<yyyymmdd>-<word>" > ./build/latest.txt`. The output is `releases/box-os-<yyyymmdd>-<word>-base.zip`; `releases/` is gitignored. In the base zip the system is a nested archive, `miyoo354/app/MiniUI.zip`. Debian in WSL has no `unzip`, so read it with PowerShell's `System.IO.Compression.ZipFile`.
 
 ## Releases
 
-Publish a release only when the user asks for one. CI builds only on a pushed tag `<yyyymmdd>-<n>`, e.g. `20261207-0`, and publishes the tagged commit as the GitHub release `box-os-<yyyymmdd>-<n>` with both zips, named after the tag, not after the day of the build. Pushing a branch builds nothing.
+Publish a release only when the user asks for one. CI builds only on a pushed tag `<yyyymmdd>-<n>`, e.g. `20261207-0`, and publishes the tagged commit as the GitHub release `box-os-<yyyymmdd>-<n>` with the zip, named after the tag, not after the day of the build. Pushing a branch builds nothing.
 
 Push `main` first, so the tagged commit is on it. Number the day's releases from 0 (`git ls-remote --tags origin "<yyyymmdd>-*"` lists the ones taken), then push only that tag:
 

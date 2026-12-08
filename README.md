@@ -37,8 +37,6 @@ MiniUI is defined by no. No boxart. No video previews. No background menu music.
 
 Check the [Releases](#) for the latest and if you want more info about features and setup before downloading, the readme included in every release is also available [here](#) (without formatting).
 
-MiniUI maybe be simple but it's also extensible. See the [Extras readme](#) for info on adding additional paks or creating your own.
-
 ## Key features
 
 - Simple launcher, simple SD card
@@ -59,13 +57,11 @@ MiniUI maybe be simple but it's also extensible. See the [Extras readme](#) for 
 - Nintendo Entertainment System
 - Super Nintendo Entertainment System
 - Sega Genesis
+- Sega Master System
+- Sega Game Gear
 - Sony PlayStation
 - Arcade (FB Alpha)
-
-## Extras
-
-- Sega Game Gear
-- Sega Master System
+- PICO-8
 
 ## Extra Extras
 
