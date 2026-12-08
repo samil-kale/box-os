@@ -30,9 +30,9 @@ It keeps the idea of [MiniUI](https://github.com/shauninman/MiniUI): fewer thing
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="docs/settings.gif" width="280" alt="Settings and the list of WiFi networks"></td>
-<td align="center" width="33%"><img src="docs/scraper.gif" width="280" alt="The scraper loading the missing Mega Drive covers"></td>
-<td align="center" width="33%"><img src="docs/menu.gif" width="280" alt="The in-game menu saving to a slot"></td>
+<td align="center" width="33%"><img src="docs/settings.gif" width="100%" alt="Settings and the list of WiFi networks"></td>
+<td align="center" width="33%"><img src="docs/scraper.gif" width="100%" alt="The scraper loading the missing Mega Drive covers"></td>
+<td align="center" width="33%"><img src="docs/menu.gif" width="100%" alt="The in-game menu saving to a slot"></td>
 </tr>
 <tr>
 <td align="center"><b>Settings</b><br>WiFi, FTP, NTP, brightness, volume and the power button on one page</td>
