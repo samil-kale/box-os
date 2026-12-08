@@ -92,8 +92,6 @@ payload:
 	cp ./third-party/picoarch/output/picodrive_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/mednafen_supafaust_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/fbalpha_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/mgba_libretro.so ./build/EXTRAS/Emus/MGBA.pak/
-	cp ./third-party/picoarch/output/mgba_sgb_libretro.so ./build/EXTRAS/Emus/SGB.pak/
 	cp ./third-party/picoarch/output/fake-08_libretro.so ./build/EXTRAS/Emus/P8.pak/
 	cp ./third-party/picoarch/output/smsplus-gx_libretro.so ./build/EXTRAS/Emus/GG.pak/smsplus_libretro.so
 

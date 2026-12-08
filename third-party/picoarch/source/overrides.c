@@ -5,8 +5,6 @@
 #include "overrides/gambatte.h"
 #include "overrides/gpsp.h"
 #include "overrides/mednafen_supafaust.h"
-#include "overrides/mgba.h"
-#include "overrides/mgba_sgb.h"
 #include "overrides/pcsx_rearmed.h"
 #include "overrides/picodrive.h"
 #include "overrides/smsplus.h"
@@ -19,8 +17,6 @@ static const struct core_override overrides[] = {
 	gambatte_overrides,
 	gpsp_overrides,
 	mednafen_supafaust_overrides,
-	mgba_overrides,
-	mgba_sgb_overrides,
 	pcsx_rearmed_overrides,
 	picodrive_overrides,
 	smsplus_overrides,

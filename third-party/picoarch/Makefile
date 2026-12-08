@@ -28,7 +28,7 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 	GIT_SINGLE_BRANCH=--single-branch
 endif
 
-CORES =gambatte gpsp fceumm pcsx_rearmed picodrive mgba mgba_sgb smsplus-gx mednafen_supafaust
+CORES =gambatte gpsp fceumm pcsx_rearmed picodrive smsplus-gx mednafen_supafaust
 CORES+= fake-08 fbalpha $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
@@ -67,16 +67,6 @@ picodrive_REVISION = 91a378c503e3ae7fa1966b19b55b18f234b98f60
 smsplus-gx_MAKEFILE = Makefile.libretro
 smsplus-gx_CORE = smsplus_libretro.so
 smsplus-gx_REVISION = 60af17ddb2231ba98f4ed1203e2a2f58d08ea088 # known good revision
-
-# 0.10.0
-# mgba_REVISION = ec5ecb26deba8d7ac830fc66ade9fac0eeaeb4ae
-# 0.9.3 / pre 0.10.0
-mgba_REVISION = 5d48e0744059ebf38a4e937b256ffd5df4e0d103
-
-mgba_sgb_REPO = https://github.com/libretro/mgba
-mgba_sgb_FLAGS = TARGET_NAME=mgba_sgb
-# 0.9.3 / pre 0.10.0
-mgba_sgb_REVISION = 5d48e0744059ebf38a4e937b256ffd5df4e0d103
 
 ifeq ($(platform), miyoomini)
 	OBJS += source/plat_miyoomini.o
