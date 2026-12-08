@@ -671,6 +671,12 @@ int main(int argc, char **argv) {
 	show_startup_message();
 	state_resume();
 
+#ifdef MMENU
+	// a key pressed while the game loaded would act only now, eg. power would quicksave and sleep as soon as the game starts
+	SDL_Event event;
+	while (SDL_PollEvent(&event)) {}
+#endif
+
 	do {
 		count_fps();
 		adjust_audio();
