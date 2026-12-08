@@ -7,7 +7,6 @@
 #include "overrides/mednafen_supafaust.h"
 #include "overrides/pcsx_rearmed.h"
 #include "overrides/picodrive.h"
-#include "overrides/smsplus.h"
 #include "util.h"
 
 static const struct core_override overrides[] = {
@@ -19,7 +18,6 @@ static const struct core_override overrides[] = {
 	mednafen_supafaust_overrides,
 	pcsx_rearmed_overrides,
 	picodrive_overrides,
-	smsplus_overrides,
 };
 
 static const struct core_override *override;

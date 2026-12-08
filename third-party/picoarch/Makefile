@@ -28,7 +28,7 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 	GIT_SINGLE_BRANCH=--single-branch
 endif
 
-CORES =gambatte gpsp fceumm pcsx_rearmed picodrive smsplus-gx mednafen_supafaust
+CORES =gambatte gpsp fceumm pcsx_rearmed picodrive mednafen_supafaust
 CORES+= fake-08 fbalpha $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
@@ -63,10 +63,6 @@ picodrive_REPO = https://github.com/irixxxx/picodrive
 picodrive_MAKEFILE = Makefile.libretro
 # use known good revision
 picodrive_REVISION = 91a378c503e3ae7fa1966b19b55b18f234b98f60
-
-smsplus-gx_MAKEFILE = Makefile.libretro
-smsplus-gx_CORE = smsplus_libretro.so
-smsplus-gx_REVISION = 60af17ddb2231ba98f4ed1203e2a2f58d08ea088 # known good revision
 
 ifeq ($(platform), miyoomini)
 	OBJS += source/plat_miyoomini.o

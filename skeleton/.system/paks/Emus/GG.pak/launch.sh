@@ -1,6 +1,6 @@
 #!/bin/sh
 
-EMU_EXE=smsplus
+EMU_EXE=picodrive
 PERF_LEVEL=performance
 
 ###############################
