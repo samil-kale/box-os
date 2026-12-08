@@ -40,7 +40,8 @@ To find other systems, search the libretro-thumbnails organization on GitHub.
    | System | Cover size |
    |---|---|
    | GB, GBC, GBA, PS | 261 × 261 |
-   | FC, FBA | 191 × 261 |
+   | FC | 191 × 261 |
+   | FBA | 201 × 274 |
    | MD | 187 × 261 |
    | SMS | 185 × 261 |
    | GG | 186 × 261 |

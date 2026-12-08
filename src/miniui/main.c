@@ -1219,9 +1219,10 @@ typedef struct Shape {
 	int width; // of the box, Carousel_init() scales it to fill the stage
 	int height;
 	int depth; // of the spine, 0 without one
+	float zoom; // that much larger than the stage allows, 0 for as large
 } Shape;
 static Shape shapes[] = {
-	{"FBA",		176,240,44}, // as deep as the Mega Drive's, like Neo Geo boxes
+	{"FBA",		176,240,44,1.05f}, // as deep as the Mega Drive's, like Neo Geo boxes, and 5% larger, their lid still below the title
 	{"GB",		230,230,36}, // square, like their covers
 	{"GBC",		230,230,36},
 	{"GBA",		230,230,36},
@@ -1950,6 +1951,7 @@ static void Carousel_init(void) {
 	}
 	for (Shape* shape=shapes;; shape++) { // each box as large as the stage allows, keeping its shape
 		float f = fminf(Screen.main.carousel.stage_width / (shape->width * kBoxScale), Screen.main.carousel.stage_height / (shape->height * kBoxScale));
+		if (shape->zoom) f *= shape->zoom;
 		shape->width = roundf(shape->width * f);
 		shape->height = roundf(shape->height * f);
 		shape->depth = roundf(shape->depth * f);
