@@ -41,6 +41,13 @@ It keeps the idea of [MiniUI](https://github.com/shauninman/MiniUI): fewer thing
 </tr>
 </table>
 
+## Box art
+
+Every game shows its cover on the box. There are two ways to get them:
+
+- **On the device:** with WiFi on, *Settings › Scraper* loads the missing covers of one system or all of them from libretro-thumbnails, in the region you pick, already resized.
+- **On your computer:** for games the scraper doesn't find, or to pick covers yourself, follow [COVERS.md](sdcard/COVERS.md). It covers where to find covers and how to name and resize them. It is written step by step, so you can also hand it to an AI agent together with your `Roms` folder and let it do the work.
+
 ## Supported systems
 
 | System | Folder in `Roms` | Emulator |
