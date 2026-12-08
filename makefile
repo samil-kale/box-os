@@ -52,7 +52,6 @@ core: lib
 
 emu:
 	cd ./third-party/picoarch && make platform=miyoomini -j
-	./bits/commits.sh > ./commits.txt
 
 payload:
 	rm -rf ./build
@@ -102,7 +101,6 @@ bundle:
 
 zip:
 	cd ./build/PAYLOAD/.system/paks/MiniUI.pak && echo "$(RELEASE_NAME)" > version.txt
-	cp ./commits.txt ./build/PAYLOAD/.system/paks/MiniUI.pak
 	cd ./build/PAYLOAD && zip -r MiniUI.zip .system .tmp_update
 	mv ./build/PAYLOAD/MiniUI.zip ./build/PAYLOAD/miyoo354/app/
 	cd ./build/PAYLOAD && zip -r ../../releases/$(RELEASE_NAME)-base.zip Bios Roms Saves miyoo354 COVERS.md
