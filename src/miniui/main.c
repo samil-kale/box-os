@@ -1601,7 +1601,7 @@ static inline uint16_t shade(uint16_t c, int brightness) { // 256 keeps the colo
 	if (b>31) b = 31;
 	return (r << 11) | (g << 5) | b;
 }
-static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int th, Corner* a, Corner* b, float horizon, float scale, float camera, int brightness, int edge) { // column by column from corner a (u=0) to b (u=tw) and its reflection, edge=1:bright at a,2:bright at b
+static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int th, Corner* a, Corner* b, float horizon, float scale, float camera, int brightness, int edge, float edge_amount) { // column by column from corner a (u=0) to b (u=tw) and its reflection, edge=1:bright at a,2:bright at b, edge_amount: how bright, 0 to 1
 	float span = b->x - a->x;
 	if (span<0.01f) return; // seen from behind, or edge on
 	float iwa = 1 / a->w;
@@ -1615,7 +1615,8 @@ static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int
 	if (x0<0) x0 = 0;
 	if (x1>Screen.width) x1 = Screen.width;
 	float aspan = fabsf(span);
-	int edge_brightness = (int)((brightness * 1.45f) + 0.5f) + 24;
+	int full_brightness = (int)((brightness * 1.45f) + 0.5f) + 24;
+	int edge_brightness = brightness + (int)(((full_brightness - brightness) * edge_amount) + 0.5f);
 	for (int x=x0; x<x1; x++) {
 		float t = (x + 0.5f - a->x) / span;
 		if (t<0 || t>1) continue;
@@ -1715,6 +1716,7 @@ static void blitBox(uint16_t* pixels, int pitch, Placed* placed) {
 	}
 	float c = cosf(placed->angle);
 	float s = sinf(placed->angle);
+	float edge_amount = placed->distance<1 ? placed->distance : 1; // the bright edges fade in as the box turns away from the middle, so nothing pops when it settles
 
 	if (box->depth>0) {
 		int order[4] = {kFrontLeft, kFrontRight, kBackRight, kBackLeft};
@@ -1728,13 +1730,13 @@ static void blitBox(uint16_t* pixels, int pitch, Placed* placed) {
 		blitLid(pixels, pitch, xs, ys, shade(box->lid, getBrightness(getLight(1, 0), placed->dim)));
 	}
 	if (box->depth>0 && placed->angle>0.0001f) {
-		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kBackLeft], &corners[kFrontLeft], horizon, placed->scale, camera, getBrightness(getLight(0, s) * 0.85f, placed->dim), 2);
+		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kBackLeft], &corners[kFrontLeft], horizon, placed->scale, camera, getBrightness(getLight(0, s) * 0.85f, placed->dim), 2, edge_amount);
 	}
 	if (box->depth>0 && placed->angle<-0.0001f) {
-		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kFrontRight], &corners[kBackRight], horizon, placed->scale, camera, getBrightness(getLight(0, -s) * 0.85f, placed->dim), 1);
+		blitFace(pixels, pitch, box->spine, box->depth, box->height, &corners[kFrontRight], &corners[kBackRight], horizon, placed->scale, camera, getBrightness(getLight(0, -s) * 0.85f, placed->dim), 1, edge_amount);
 	}
 	int edge = placed->angle>0.0001f ? 1 : (placed->angle<-0.0001f ? 2 : 0); // the corner towards the middle
-	blitFace(pixels, pitch, box->front, box->width, box->height, &corners[kFrontLeft], &corners[kFrontRight], horizon, placed->scale, camera, getBrightness(getLight(0, c), placed->dim), edge);
+	blitFace(pixels, pitch, box->front, box->width, box->height, &corners[kFrontLeft], &corners[kFrontRight], horizon, placed->scale, camera, getBrightness(getLight(0, c), placed->dim), edge, edge_amount);
 }
 
 static float lerp(float a, float b, float f) {
