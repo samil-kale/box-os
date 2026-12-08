@@ -237,8 +237,6 @@ typedef struct UnionScreen {
 extern UnionPaths Paths;
 extern UnionScreen Screen;
 
-extern int lastWifiState;
-
 void Input_reset(void);
 void Input_poll(void);
 int Input_anyPressed(void);
@@ -277,13 +275,14 @@ SDL_Surface* GFX_loadImage(char* path); // only meant for system images, not arb
 TTF_Font* GFX_openFont(int size); // the font of the UI, close it with TTF_CloseFont()
 void GFX_blitPillShape(SDL_Surface* surface, SDL_Surface* circle, int color_rgb, int x, int y, int width); // circle: the round ends, color_rgb: its color
 int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right); // pairs: button,hint,...,NULL, returns the width
-int GFX_blitHardwareGroup(SDL_Surface* surface); // wifi and battery, returns the width
+int GFX_blitHardwareGroup(SDL_Surface* surface, int wifi_state, int charging, int charge); // wifi and battery, wifi_state: of getWifiState(), charge: in percent, returns the width
 int GFX_blitSettingsGroup(SDL_Surface* surface, int icon, int value, int min_value, int max_value); // icon=0:brightness,1:volume,2:mute, returns the width
 void GFX_blitWindow(SDL_Surface* surface, int x, int y, int width, int height, int color); // color=0:black,1:white,2:dark gray
 void GFX_blitBodyCopy(SDL_Surface* surface, char* text, int x, int y, int width, int height); // white, centered in rect, multiline okay!
 int GFX_blitText(SDL_Surface* surface, char* text, int size, int x, int y, int width, int color); // size=0:small,1:medium,2:large width=0:left,>0:center,<0:right, color=-1:disabled,0:white,1:dark gray,2:black,3:gray, no multiline
 
 SDL_Surface* GFX_getText(char* text, int size, int color); // size=0:small,1:medium,2:large,3:pill color=-1:disabled,0:white,1:dark text,2:black,3:gray
+SDL_Surface* GFX_getCachedText(char* text, int size, int color); // like GFX_getText() for a text drawn every frame, rendered once and kept: don't free it
 
 void waitForWake(void);
 void fauxSleep(void);

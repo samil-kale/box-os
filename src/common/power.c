@@ -206,7 +206,6 @@ void powerOff(void) {
 	}
 }
 
-int lastWifiState = 0;
 int isWifiOn(void) {
 	char full_path[256];
 	snprintf(full_path, sizeof(full_path), "%s/%s", Paths.userdataDir, ".wifi/wifi_on.txt");
@@ -230,8 +229,7 @@ void getWifiIp(char* ip, int ip_size) { // the address of wlan0, empty without
 }
 
 int getWifiState(void) {
-	if (!isWifiOn()) lastWifiState=0;
-	else if (!isWifiConnected()) lastWifiState=1;
-	else lastWifiState=2;
-	return lastWifiState;
+	if (!isWifiOn()) return 0;
+	else if (!isWifiConnected()) return 1;
+	else return 2;
 }
