@@ -19,6 +19,8 @@
 #include <errno.h>
 #include <netdb.h>
 #include <strings.h>
+#include <stdarg.h>
+#include <time.h>
 #include <zlib.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/net_sockets.h>
@@ -32,6 +34,143 @@
 ///////////////////////////////////////
 
 #define dump(msg) puts((msg));fflush(stdout);
+
+///////////////////////////////////////
+
+// test build: how long the frames and what can hold them up take, in us, collected in memory and appended to
+// $LOGS_PATH/perf.txt once nothing moves, the flip requests and pans come from SDL's flip thread
+
+#define kPerfBufferSize (1024*1024)
+#define kPerfIdle 300000 // us without drawing until the lines are written
+static char perf_buffer[kPerfBufferSize];
+static int perf_length = 0;
+static int perf_dropped = 0; // lines that did not fit
+static pthread_mutex_t perf_mutex = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t perf_origin; // when MiniUI started
+static uint64_t perf_drawn; // when the last frame was drawn
+static int (*perf_readFlipLog)(uint32_t* next, uint64_t* records, int max); // of SDL, NULL without
+static uint32_t perf_flip_next = 0;
+static struct { // of the frame being drawn
+	uint32_t load; // Carousel_load()
+	uint32_t battery; // the charge and battery checks
+	uint32_t box; // Box_paint()
+	int boxes;
+	uint32_t clear;
+	uint32_t place; // the shelves, placeShelf() and the sort
+	int placed;
+	uint32_t draw; // blitBox()
+	int pixels;
+	uint32_t name; // of the selected box
+	uint32_t group; // the pill at the top right
+	uint32_t page; // the title, or a settings page
+	uint32_t hints; // the button groups
+	uint32_t fade;
+	uint32_t flip; // SDL_Flip()
+} perf;
+
+static uint64_t Perf_now(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000 + (ts.tv_nsec / 1000);
+}
+static uint32_t Perf_since(uint64_t mark) {
+	return Perf_now() - mark;
+}
+static unsigned long Perf_time(uint64_t t) { // since MiniUI started
+	return t - perf_origin;
+}
+static void Perf_log(const char* format, ...) __attribute__((format(printf, 1, 2)));
+static void Perf_log(const char* format, ...) { // one line, from any thread
+	pthread_mutex_lock(&perf_mutex);
+	va_list args;
+	va_start(args, format);
+	int length = vsnprintf(perf_buffer + perf_length, kPerfBufferSize - perf_length, format, args);
+	va_end(args);
+	if (length>=0 && length<kPerfBufferSize-perf_length) perf_length += length;
+	else perf_dropped += 1;
+	pthread_mutex_unlock(&perf_mutex);
+}
+static void Perf_flush(void) { // appends the lines to the file
+	pthread_mutex_lock(&perf_mutex);
+	if (perf_length || perf_dropped) {
+		char path[256];
+		char* logs = getenv("LOGS_PATH");
+		snprintf(path, sizeof(path), "%s/perf.txt", logs ? logs : "/tmp");
+		FILE* file = fopen(path, "a");
+		if (file) {
+			fwrite(perf_buffer, 1, perf_length, file);
+			if (perf_dropped) fprintf(file, "X dropped=%i\n", perf_dropped);
+			fclose(file);
+		}
+		perf_length = 0;
+		perf_dropped = 0;
+	}
+	pthread_mutex_unlock(&perf_mutex);
+}
+static void Perf_idle(int drew) { // writes the lines once nothing moved for a while, or when the buffer fills up
+	pthread_mutex_lock(&perf_mutex);
+	int length = perf_length;
+	pthread_mutex_unlock(&perf_mutex);
+	int idle = !drew && Perf_now()-perf_drawn>=kPerfIdle;
+	int full = length>kPerfBufferSize/4*3;
+	if (!length || (!idle && !full)) return;
+	uint64_t mark = Perf_now();
+	Perf_flush();
+	if (!idle) Perf_log("W t=%lu us=%u\n", Perf_time(mark), Perf_since(mark)); // while moving, it held up this frame
+}
+static void Perf_logFile(char* name, char* path) { // its contents in one line, - without
+	char value[256] = "-";
+	getFile(path, value, sizeof(value));
+	for (char* c=value; *c; c++) {
+		if (*c=='\n') *c = ' ';
+	}
+	Perf_log("S %s=%s\n", name, value);
+}
+static int Perf_getMhz(void) {
+	return getInt("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq") / 1000;
+}
+static void Perf_getKeys(char* keys) { // pressed or repeated this frame, - without
+	static int buttons[] = {kButtonUp, kButtonDown, kButtonLeft, kButtonRight, kButtonA, kButtonB, kButtonL, kButtonR, kButtonMenu};
+	static char letters[] = "UDLRABlrM";
+	int count = 0;
+	for (int i=0; i<(int)(sizeof(buttons)/sizeof(buttons[0])); i++) {
+		if (Input_justRepeated(buttons[i])) keys[count++] = letters[i];
+	}
+	if (!count) keys[count++] = '-';
+	keys[count] = '\0';
+}
+static void Perf_readFlips(void) { // the flip requests and pans of SDL since the last call
+	if (!perf_readFlipLog) return;
+	uint64_t records[64 * 4];
+	int count;
+	while ((count=perf_readFlipLog(&perf_flip_next, records, 64))>0) {
+		for (int i=0; i<count; i++) {
+			uint64_t* record = records + (i * 4);
+			int kind = record[0] >> 8;
+			int state = record[0] & 0xff;
+			if (kind==0) Perf_log("Q t=%lu state=%i flush=%u request=%u\n", Perf_time(record[1]), state, (uint32_t)(record[2] - record[1]), (uint32_t)(record[3] - record[2]));
+			else Perf_log("P t=%lu state=%i fence=%u pan=%u end=%lu\n", Perf_time(record[1]), state, (uint32_t)(record[2] - record[1]), (uint32_t)(record[3] - record[2]), Perf_time(record[3]));
+		}
+	}
+}
+static void Perf_init(void) {
+	perf_origin = Perf_now();
+	perf_drawn = perf_origin;
+	atexit(Perf_flush); // powerOff() exits
+	void* self = dlopen(NULL, RTLD_LAZY);
+	if (self) perf_readFlipLog = dlsym(self, "GFX_readFlipLog");
+	time_t now = time(NULL);
+	Perf_log("S start time=%lu fliplog=%i\n", (unsigned long)now, perf_readFlipLog!=NULL);
+	Perf_logFile("version", "version.txt");
+	Perf_logFile("governor", "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor");
+	Perf_logFile("freqs", "/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies");
+	Perf_logFile("min", "/sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq");
+	Perf_logFile("max", "/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq");
+	Perf_logFile("online", "/sys/devices/system/cpu/online");
+	Perf_logFile("sampling_rate", "/sys/devices/system/cpu/cpufreq/ondemand/sampling_rate");
+	Perf_logFile("up_threshold", "/sys/devices/system/cpu/cpufreq/ondemand/up_threshold");
+	Perf_logFile("sampling_down_factor", "/sys/devices/system/cpu/cpufreq/ondemand/sampling_down_factor");
+}
 
 ///////////////////////////////////////
 
@@ -265,6 +404,7 @@ static Array* getDiscs(char* path);
 static Array* getEntries(char* path);
 
 static Directory* Directory_new(char* path, int selected) {
+	uint64_t perf_mark = Perf_now();
 	char display_name[256];
 	getDisplayName(path, display_name);
 	
@@ -293,6 +433,7 @@ static Directory* Directory_new(char* path, int selected) {
 	self->box_width = 0;
 	self->box_depth = 0;
 	Directory_index(self);
+	Perf_log("D t=%lu us=%u entries=%i path=%s\n", Perf_time(perf_mark), Perf_since(perf_mark), self->entries->count, path);
 	return self;
 }
 static void Directory_free(Directory* self) {
@@ -1342,14 +1483,21 @@ static SDL_Surface* fitImage(SDL_Surface* image, int width, int height) { // int
 	return scaleImage(image, fitted_width, fitted_height);
 }
 static SDL_Surface* loadCover(char* path, int width, int height, uint32_t* average) { // fitted into width x height, keeps its shape, NULL without one
-	if (!exists(path)) return NULL;
-	
+	uint64_t perf_mark = Perf_now();
+	if (!exists(path)) {
+		Perf_log("C t=%lu us=%u found=0 path=%s\n", Perf_time(perf_mark), Perf_since(perf_mark), path);
+		return NULL;
+	}
+
 	SDL_Surface* image = IMG_Load(path);
 	if (!image) {
 		printf("IMG_Load: %s\n", IMG_GetError());
 		return NULL;
 	}
-	
+	uint32_t perf_decode = Perf_since(perf_mark);
+	int perf_width = image->w;
+	int perf_height = image->h;
+
 	SDL_Surface* fitted = fitImage(image, width, height);
 	SDL_FreeSurface(image);
 
@@ -1367,6 +1515,7 @@ static SDL_Surface* loadCover(char* path, int width, int height, uint32_t* avera
 		}
 	}
 	*average = a ? (r / a) << 16 | (g / a) << 8 | (b / a) : 0;
+	Perf_log("C t=%lu us=%u found=1 decode=%u src=%ix%i fit=%ix%i path=%s\n", Perf_time(perf_mark), Perf_since(perf_mark), perf_decode, perf_width, perf_height, fitted->w, fitted->h, path);
 	return fitted;
 }
 static void* coverThread(void* arg) { // decodes the requested cover, one at a time
@@ -1489,6 +1638,7 @@ static uint16_t getRGB565(uint32_t rgb) {
 	return ((rgb >> 8) & 0xf800) | ((rgb >> 5) & 0x07e0) | ((rgb >> 3) & 0x001f);
 }
 static void Box_paint(Box* self, SDL_Surface* cover, uint32_t average) { // its textures, with the colors of the cover or gray without one
+	uint64_t perf_mark = Perf_now();
 	Shape* shape = getShape(self->path);
 	self->covered = cover!=NULL;
 	self->width = cover ? cover->w : shape->width;
@@ -1531,6 +1681,10 @@ static void Box_paint(Box* self, SDL_Surface* cover, uint32_t average) { // its 
 		self->spine = getColumns(canvas, 1);
 		SDL_FreeSurface(canvas);
 	}
+	uint32_t perf_us = Perf_since(perf_mark);
+	perf.box += perf_us;
+	perf.boxes += 1;
+	Perf_log("B t=%lu us=%u cover=%i size=%ix%ix%i name=%s\n", Perf_time(perf_mark), perf_us, cover!=NULL, self->width, self->height, self->depth, self->name);
 }
 static Box* findBox(char* path) {
 	for (int i=0; i<kMaxBoxes; i++) {
@@ -1641,6 +1795,7 @@ static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int
 		int y1 = ceilf(yb - 0.5f);
 		if (y0<0) y0 = 0;
 		if (y1>Screen.height) y1 = Screen.height;
+		if (y1>y0) perf.pixels += y1 - y0;
 		for (int y=y0; y<y1; y++) {
 			int v = (y + 0.5f - yt) * vs;
 			if (v>=th) v = th-1;
@@ -1652,6 +1807,7 @@ static void blitFace(uint16_t* pixels, int pitch, uint16_t* texture, int tw, int
 		int r1 = ceilf(yb + (height * kReflection) - 0.5f);
 		if (r0<0) r0 = 0;
 		if (r1>Screen.height) r1 = Screen.height;
+		if (r1>r0) perf.pixels += r1 - r0;
 		for (int y=r0; y<r1; y++) {
 			float d = (y + 0.5f - yb) / height;
 			int v = th - 1 - (int)(d * th);
@@ -1689,6 +1845,7 @@ static void blitLid(uint16_t* pixels, int pitch, float* xs, float* ys, uint16_t 
 		int y1 = ceilf(hi - 0.5f);
 		if (y0<0) y0 = 0;
 		if (y1>Screen.height) y1 = Screen.height;
+		if (y1>y0) perf.pixels += y1 - y0;
 		for (int y=y0; y<y1; y++) {
 			pixels[(y * pitch) + x] = color;
 		}
@@ -1823,6 +1980,7 @@ static int Placed_compare(const void* a, const void* b) {
 	return da<db ? 1 : (da>db ? -1 : 0);
 }
 static void Carousel_blit(SDL_Surface* surface, float zoom) { // the boxes and the name of the selected one, of both shelves while one slides in, zoom: of the launch
+	uint64_t perf_mark = Perf_now();
 	Directory* dirs[2];
 	float oys[2];
 	int dir_count = 0;
@@ -1852,13 +2010,18 @@ static void Carousel_blit(SDL_Surface* surface, float zoom) { // the boxes and t
 		count = placeShelf(dirs[i], oys[i], zoom, placed, count);
 	}
 	qsort(placed, count, sizeof(Placed), Placed_compare); // the nearer boxes cover the farther ones
+	perf.place = Perf_since(perf_mark);
+	perf.placed = count;
 
+	perf_mark = Perf_now();
 	if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
 	for (int i=0; i<count; i++) {
 		blitBox(surface->pixels, surface->pitch / 2, &placed[i]);
 	}
 	if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
+	perf.draw = Perf_since(perf_mark);
 
+	perf_mark = Perf_now();
 	for (int i=0; i<dir_count; i++) {
 		Directory* dir = dirs[i];
 		if (!dir->entries->count) continue;
@@ -1870,6 +2033,7 @@ static void Carousel_blit(SDL_Surface* surface, float zoom) { // the boxes and t
 		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){(Screen.width - text->w) / 2, floorf(Screen.main.carousel.title_y + oys[i] + 0.5f)});
 		SDL_FreeSurface(text);
 	}
+	perf.name = Perf_since(perf_mark);
 }
 static void Carousel_fade(SDL_Surface* surface, float amount) { // the whole screen towards black, 1 is black
 	int brightness = 256 * (1 - amount);
@@ -3648,7 +3812,8 @@ int main (int argc, char *argv[]) {
 	if (autoResume()) return 0; // nothing to do
 
 	dump("MiniUI");
-	
+	Perf_init();
+
 	putenv("SDL_HIDE_BATTERY=1");
 	
 	SDL_Init(SDL_INIT_VIDEO);
@@ -3668,7 +3833,8 @@ int main (int argc, char *argv[]) {
 	Covers_init();
 	
 	Menu_init();
-	
+	Perf_log("S ready t=%lu\n", Perf_time(Perf_now()));
+
 	Input_reset();
 	int dirty = 1;
 	int was_charging = isCharging();
@@ -3690,11 +3856,17 @@ int main (int argc, char *argv[]) {
 	unsigned long launch_start = 0; // of the launch animation, 0 without
 	unsigned long prior_frame_start = SDL_GetTicks();
 	Entry* resume_entry = NULL; // the hint shows whether it resumes
+	uint64_t perf_prior_start = Perf_now();
 	while (!quit) {
 		unsigned long frame_start = SDL_GetTicks();
-		
+		uint64_t perf_start = Perf_now();
+		uint64_t perf_mark;
+		memset(&perf, 0, sizeof(perf));
+
 		Input_poll();
-			
+		char perf_keys[16];
+		Perf_getKeys(perf_keys);
+
 		int total = top->entries->count;
 		
 		if (page!=kPageGames && Input_justReleased(kButtonMenu) && show_setting == 0) {
@@ -3930,8 +4102,11 @@ int main (int argc, char *argv[]) {
 		double dt = (frame_start - prior_frame_start) / 1000.0;
 		if (dt>0.05) dt = 0.05; // eg. after sleep
 		prior_frame_start = frame_start;
-		if (Carousel_turn(dt)) dirty = 1;
+		int perf_moving = Carousel_turn(dt);
+		if (perf_moving) dirty = 1;
+		perf_mark = Perf_now();
 		if (page==kPageGames && !launch_start && Carousel_load()) dirty = 1;
+		perf.load = Perf_since(perf_mark);
 		if (Covers_update() && (page==kPageSettings || page==kPageScraper)) dirty = 1;
 
 		unsigned long now = SDL_GetTicks();
@@ -3940,6 +4115,7 @@ int main (int argc, char *argv[]) {
 		#define kChargeDelay 1000
 		int charge_changed = 0;
 		int battery_empty = 0;
+		perf_mark = Perf_now();
 		if (dirty || now-charge_start>=kChargeDelay) {
 			int is_charging = isCharging();
 			if (was_charging!=is_charging) {
@@ -3954,6 +4130,7 @@ int main (int argc, char *argv[]) {
 			battery_empty = isBatteryEmpty();
 			charge_start = now;
 		}
+		perf.battery = Perf_since(perf_mark);
 
 		if (battery_empty || (power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton())) {
 			powerOff();
@@ -3968,7 +4145,10 @@ int main (int argc, char *argv[]) {
 
 		if (now-cancel_start>=kSleepDelay || Input_justReleased(kButtonSleep)) // || Input_justPressed(kButtonMenu))
 		{
+			Perf_log("Z t=%lu sleep\n", Perf_time(Perf_now()));
+			Perf_flush();
 			fauxSleep();
+			Perf_log("Z t=%lu wake\n", Perf_time(Perf_now()));
 			cancel_start = SDL_GetTicks();
 			power_start = 0;
 			dirty = 1;
@@ -4032,7 +4212,9 @@ int main (int argc, char *argv[]) {
 		}
 
 		if (dirty) {
+			perf_mark = Perf_now();
 			SDL_FillRect(screen, NULL, 0);
+			perf.clear = Perf_since(perf_mark);
 
 			if (page==kPageGames) { // under the pills, a shelf sliding in passes below them
 				float zoom = 0;
@@ -4044,6 +4226,7 @@ int main (int argc, char *argv[]) {
 				Carousel_blit(screen, zoom);
 			}
 
+			perf_mark = Perf_now();
 			if (show_setting) {
 				group_width = GFX_blitSettingsGroup(screen, show_setting==1?0:(setting_value>0?1:2), setting_value,setting_min,setting_max);
 			}
@@ -4052,7 +4235,9 @@ int main (int argc, char *argv[]) {
 				wifi_start = now;
 				wifi_state = lastWifiState;
 			}
+			perf.group = Perf_since(perf_mark);
 
+			perf_mark = Perf_now();
 			if (page==kPageSettings) {
 				Settings_blit(screen, group_width);
 			}
@@ -4071,7 +4256,9 @@ int main (int argc, char *argv[]) {
 				blitTitle(screen, name, group_width);
 				if (total==0) GFX_blitBodyCopy(screen, "Empty folder", 0,0,Screen.width,Screen.height);
 			}
+			perf.page = Perf_since(perf_mark);
 
+			perf_mark = Perf_now();
 			if (page==kPagePassword) {
 				GFX_blitButtonGroup(screen, (char*[]){ "SELECT",key_layer_names[(key_layer+1)%kKeyLayerCount], NULL }, 0);
 			}
@@ -4133,21 +4320,45 @@ int main (int argc, char *argv[]) {
 			else {
 				GFX_blitButtonGroup(screen, (char*[]){ "A","OPEN", NULL }, 1);
 			}
+			perf.hints = Perf_since(perf_mark);
 
+			perf_mark = Perf_now();
 			if (launch_start && now-launch_start>kLaunchZoom) { // fades to black
 				Carousel_fade(screen, (now - launch_start - kLaunchZoom) / (float)(kLaunchFade - kLaunchZoom));
 			}
+			perf.fade = Perf_since(perf_mark);
 		}
 
+		int perf_drew = dirty;
 		if (dirty) {
+			perf_mark = Perf_now();
 			SDL_Flip(screen);
+			perf.flip = Perf_since(perf_mark);
 			dirty = 0;
-		}		
+		}
+		uint32_t perf_work = Perf_since(perf_start);
+		int perf_mhz = perf_drew ? Perf_getMhz() : 0;
+		Perf_readFlips();
 		// slow down to 60fps
 		unsigned long frame_duration = SDL_GetTicks() - frame_start;
 		#define kTargetFrameDuration 17
+		int perf_sleep = frame_duration<kTargetFrameDuration ? kTargetFrameDuration-frame_duration : 0;
+		perf_mark = Perf_now();
 		if (frame_duration<kTargetFrameDuration) SDL_Delay(kTargetFrameDuration-frame_duration);
+		uint32_t perf_slept = Perf_since(perf_mark);
+		if (perf_drew) {
+			Perf_log("F t=%lu gap=%u pg=%i keys=%s mv=%i load=%u bat=%u box=%u/%i clear=%u place=%u n=%i draw=%u px=%i name=%u group=%u page=%u hints=%u fade=%u flip=%u work=%u sleep=%i slept=%u mhz=%i\n",
+				Perf_time(perf_start), (uint32_t)(perf_start - perf_prior_start), page, perf_keys, perf_moving,
+				perf.load, perf.battery, perf.box, perf.boxes,
+				perf.clear, perf.place, perf.placed, perf.draw, perf.pixels, perf.name,
+				perf.group, perf.page, perf.hints, perf.fade,
+				perf.flip, perf_work, perf_sleep, perf_slept, perf_mhz);
+			perf_drawn = Perf_now();
+		}
+		perf_prior_start = perf_start;
+		Perf_idle(perf_drew);
 	}
+	Perf_log("S quit t=%lu\n", Perf_time(Perf_now()));
 
 	SDL_FillRect(screen, NULL, 0);
 	SDL_Flip(screen);

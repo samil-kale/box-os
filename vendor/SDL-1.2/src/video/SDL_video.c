@@ -37,6 +37,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <pthread.h>
+#include <time.h>
 #include <mi_sys.h>
 #include <mi_gfx.h>
 
@@ -186,6 +187,43 @@ static void GFX_UpdateFlags(void) {
 }
 
 //
+//	test build: the flip requests and the pans, read by MiniUI's perf log
+//		a record: kind<<8|state, then three times in us of CLOCK_MONOTONIC
+//		kind 0, a flip request: state is now_flipping before it, entered, flushed, requested
+//		kind 1, a pan: state is now_flipping, started, blit done, pan returned
+//
+#define FLIPLOGSIZE 1024
+static uint64_t flip_log[FLIPLOGSIZE][4];
+static uint32_t flip_log_count = 0;
+
+static uint64_t GFX_micros(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000 + (ts.tv_nsec / 1000);
+}
+static void GFX_logFlip(uint32_t kind, uint32_t state, uint64_t t0, uint64_t t1, uint64_t t2) { // call with flip_mx locked
+	uint64_t* record = flip_log[flip_log_count % FLIPLOGSIZE];
+	record[0] = (kind << 8) | state;
+	record[1] = t0;
+	record[2] = t1;
+	record[3] = t2;
+	flip_log_count += 1;
+}
+DECLSPEC int SDLCALL GFX_readFlipLog(uint32_t* next, uint64_t* records, int max) { // copies the records from *next on, 4 values each, returns their number
+	int count = 0;
+	if (!fd_fb) return 0;
+	pthread_mutex_lock(&flip_mx);
+	if (flip_log_count - *next > FLIPLOGSIZE) *next = flip_log_count - FLIPLOGSIZE; // the older ones were overwritten
+	while (*next!=flip_log_count && count<max) {
+		SDL_memcpy(records + (count * 4), flip_log[*next % FLIPLOGSIZE], 4 * sizeof(uint64_t));
+		*next += 1;
+		count += 1;
+	}
+	pthread_mutex_unlock(&flip_mx);
+	return count;
+}
+
+//
 //	Actual Flip thread
 //		rev6 : TRIPLEBUF + Shadow + Blocking
 //		rev8 : Do WaitAllDone here only right after Flip request
@@ -202,7 +240,8 @@ static void* GFX_FlipThread(void* param) {
 			vinfo.yoffset = target_offset;
 			pthread_cond_signal(&flip_start);
 			pthread_mutex_unlock(&flip_mx);
-			
+			uint64_t pan_start = GFX_micros();
+
 			int update_battery = 0;
 			if (!hide_battery) {
 				unsigned long now = SDL_GetTicks();
@@ -251,8 +290,11 @@ static void* GFX_FlipThread(void* param) {
 					}
 				}
 			} else if (Fence) { MI_GFX_WaitAllDone(FALSE, Fence); Fence = 0; }
+			uint64_t pan_blitted = GFX_micros();
 			ioctl(fd_fb, FBIOPAN_DISPLAY, &vinfo);
+			uint64_t pan_end = GFX_micros();
 			pthread_mutex_lock(&flip_mx);
+			GFX_logFlip(1, now_flipping, pan_start, pan_blitted, pan_end);
 		} while(--now_flipping);
 	}
 	return 0;
@@ -301,6 +343,7 @@ static void	GFX_Flip(SDL_Surface *surface) {
 	uint32_t	target_offset, surfacesize;
 
 	if ((fd_fb)&&(surface != NULL)&&(surface->pixelsPa)) {
+		uint64_t request_entered = GFX_micros();
 		surfacesize = surface->pitch * surface->h;
 		stSrc.eColorFmt = GFX_ColorFmt(surface);
 		stSrc.u32Width = surface->w;
@@ -325,11 +368,13 @@ static void	GFX_Flip(SDL_Surface *surface) {
 		NOWAIT:	MI_SYS_FlushInvCache(surface->pixels, ALIGN4K(surfacesize));
 			stSrc.phyAddr = surface->pixelsPa;
 		}
+		uint64_t request_flushed = GFX_micros();
 
 		pthread_mutex_lock(&flip_mx);
 		if (flipFlags & GFX_BLOCKING) {
 			while (now_flipping == 2) pthread_cond_wait(&flip_start, &flip_mx);
 		}
+		uint32_t request_state = now_flipping;
 		target_offset = vinfo.yoffset + 480;
 		if ( target_offset == 1440 ) target_offset = 0;
 		stDst.phyAddr = finfo.smem_start + (640*target_offset*4);
@@ -343,6 +388,7 @@ static void	GFX_Flip(SDL_Surface *surface) {
 		} else {
 			now_flipping = 2;
 		}
+		GFX_logFlip(0, request_state, request_entered, request_flushed, GFX_micros());
 		pthread_mutex_unlock(&flip_mx);
 	}
 }
