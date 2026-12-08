@@ -59,7 +59,7 @@ payload:
 	rm -rf ./build
 	mkdir -p ./releases
 	mkdir -p ./build
-	cp -R ./skeleton/. ./build/PAYLOAD
+	cp -R ./sdcard/. ./build/PAYLOAD
 	mv ./build/PAYLOAD/miyoo354/app/keymon.sh ./build/PAYLOAD/miyoo354/app/keymon
 	cd ./build && find . -type f -name '.keep' -delete
 	cd ./build && find . -type f -name '.DS_Store' -delete
