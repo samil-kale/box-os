@@ -103,9 +103,9 @@ PGO can give noticeable speed improvements with some emulators.
 
 In order to make development and testing easier, the Makefile will pull and build supported cores.
 
-You will have to make changes when adding a core, since TrimUI is not a supported libretro platform. picoarch has a `patches/` directory containing needed changes to make cores work well in picoarch. Patches are applied in order after checking out the repository. 
+You will have to make changes when adding a core, since most cores have no Miyoo Mini build. picoarch has a `patches/` directory containing needed changes to make cores work well in picoarch. Patches are applied in order after checking out the repository. 
 
-At a minimum, you need to add a `platform=trimui` section to the core Makefile.
+At a minimum, you need to add a `platform=miyoomini` section to the core Makefile.
 
 Some features and fixes are also included in `patches` -- it would be best to try to upstream them.
 

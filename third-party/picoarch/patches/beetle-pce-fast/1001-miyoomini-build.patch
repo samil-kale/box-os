@@ -1,10 +1,10 @@
 diff --git a/Makefile b/Makefile
-index 9e80939f68530de4f4b7f89cc62c94659ba69e29..1f0d60dec902a3551b9ada3e58a864a3e8c8602e 100644
+index 5b54403..98e3535 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -393,6 +393,24 @@ else ifeq ($(platform), trimui)
-       LDFLAGS += -s
-    endif
+@@ -380,6 +380,24 @@ else ifeq ($(platform), miyoo)
+    CXXFLAGS += -std=c++11
+    CFLAGS += -std=gnu11
  
 +# MIYOO MINI
 +else ifeq ($(platform), miyoomini)

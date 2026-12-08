@@ -24,12 +24,12 @@ index 0a01ff5..b26e050 100644
  tools/make_carthw_c:
  	make -C tools make_carthw_c
 diff --git a/Makefile.libretro b/Makefile.libretro
-index 82fb182..d486c88 100644
+index 1e7c983..1d17747 100644
 --- a/Makefile.libretro
 +++ b/Makefile.libretro
-@@ -516,6 +516,63 @@ else ifeq ($(platform), trimui)
- 		LDFLAGS += -s
- 	endif
+@@ -499,6 +499,63 @@ else ifeq ($(platform), miyoo)
+ 	HAVE_ARMv6 = 0
+ 	LOW_MEMORY = 1
  
 +# MIYOO MINI
 +else ifeq ($(platform), miyoomini)

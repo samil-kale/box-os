@@ -1,12 +1,11 @@
 diff --git a/Makefile.libretro b/Makefile.libretro
-index 4588cb86a0e01c62aa91f782791bbcc98a19269b..a384a5ee95fbe3cf05ee64266b424dc71127d262 100644
+index 5e52c65..1b0b06a 100644
 --- a/Makefile.libretro
 +++ b/Makefile.libretro
-@@ -343,6 +343,22 @@ else ifeq ($(platform), trimui)
- 		LDFLAGS += -s
- 	endif
- 	ENDIANNESS_DEFINES += -DLSB_FIRST -DBYTE_ORDER=LITTLE_ENDIAN -DALIGN_DWORD
-+ 
+@@ -328,6 +328,22 @@ else ifeq ($(platform), miyoo)
+    CFLAGS += -ffast-math -march=armv5te -mtune=arm926ej-s -fomit-frame-pointer
+    ENDIANNESS_DEFINES += -DLSB_FIRST -DBYTE_ORDER=LITTLE_ENDIAN -DALIGN_DWORD
+    
 +# MIYOO MINI
 +else ifeq ($(platform), miyoomini)
 +	TARGET := $(TARGET_NAME)_libretro.so
@@ -22,6 +21,7 @@ index 4588cb86a0e01c62aa91f782791bbcc98a19269b..a384a5ee95fbe3cf05ee64266b424dc7
 +		LDFLAGS += -s
 +	endif
 +	ENDIANNESS_DEFINES += -DLSB_FIRST -DBYTE_ORDER=LITTLE_ENDIAN -DALIGN_DWORD
- 
++
  # else ifneq (,$(findstring armv,$(platform)))
  #    TARGET := $(TARGET_NAME)_libretro.so
+ #    fpic := -fPIC

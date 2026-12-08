@@ -1,18 +1,30 @@
+diff --git a/Makefile b/Makefile
+index 6a83f46..d165a1c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -5,6 +5,8 @@ TARGET ?= pcsx
+ CFLAGS += -Wall -Iinclude -ffast-math
+ ifeq ($(DEBUG), 1)
+ CFLAGS += -O0 -ggdb
++else ifneq (,$(OPTIMIZE))
++CFLAGS += $(OPTIMIZE)
+ else
+ ifeq ($(platform), $(filter $(platform), vita ctr))
+ CFLAGS += -O3 -DNDEBUG
 diff --git a/Makefile.libretro b/Makefile.libretro
-index 7d57680053a397f1a05c101dd165e3b9234d73b5..cf4d897ec0fabab04cc29bce61767be5508f8e46 100644
+index 4c60462..3a91f1e 100644
 --- a/Makefile.libretro
 +++ b/Makefile.libretro
-@@ -388,6 +388,25 @@ else ifeq ($(platform), trimui)
- 	DYNAREC = ari64
- 	ARCH = arm
- 	HAVE_NEON = 0
-+	
+@@ -363,6 +363,25 @@ else ifeq ($(platform), rpi4_64)
+         fpic := -fPIC
+         CFLAGS += -march=armv8-a+crc+simd -mtune=cortex-a72 -ftree-vectorize
+ 
 +else ifeq ($(platform), miyoomini)
 +	TARGET := $(TARGET_NAME)_libretro.so
 +	CC = $(CROSS_COMPILE)gcc
 +	CXX = $(CROSS_COMPILE)g++
 +
-+	CFLAGS += -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -march=armv7ve -D_TRIMUI
++	CFLAGS += -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -march=armv7ve
 +	CFLAGS += -ffast-math -fdata-sections -ffunction-sections -fsingle-precision-constant -flto -fPIC
 +	LDFLAGS += -flto -fPIC
 +	ifeq (,$(DEBUG))
@@ -25,6 +37,7 @@ index 7d57680053a397f1a05c101dd165e3b9234d73b5..cf4d897ec0fabab04cc29bce61767be5
 +	ARCH = arm
 +	BUILTIN_GPU = neon
 +	DYNAREC = ari64
- 
++
  # Classic Platforms ####################
  # Platform affix = classic_<ISA>_<µARCH>
+ # Help at https://modmyclassic.com/comp

@@ -1,10 +1,10 @@
 diff --git a/Makefile.libretro b/Makefile.libretro
-index f8a34d5a6c6e50addc2581c35820f6c8e2615155..a419ad224b37a9cef72301daeb997bd82e4c907b 100644
+index f5a879b..9603725 100644
 --- a/Makefile.libretro
 +++ b/Makefile.libretro
-@@ -397,6 +397,18 @@ else ifeq ($(platform), trimui)
- 		LDFLAGS += -s
- 	endif
+@@ -383,6 +383,18 @@ else ifeq ($(platform), gcw0)
+    CFLAGS += -fomit-frame-pointer -ffast-math -march=mips32 -mtune=mips32r2 -mhard-float
+    CXXFLAGS += $(CFLAGS)
  
 +else ifeq ($(platform), miyoomini)
 +	TARGET := $(TARGET_NAME)_libretro.so
