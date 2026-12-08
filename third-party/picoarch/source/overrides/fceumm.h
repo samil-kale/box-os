@@ -67,6 +67,42 @@ static const struct core_override_option fceumm_core_option_overrides[] = {
 		.desc = "PCM Channel",
 	},
 	{
+		.key = "fceumm_apu_fds",
+		.desc = "FDS Channel",
+	},
+	{
+		.key = "fceumm_apu_s5b",
+		.desc = "S5B Channel",
+	},
+	{
+		.key = "fceumm_apu_n163",
+		.desc = "N163 Channel",
+	},
+	{
+		.key = "fceumm_apu_vrc6",
+		.desc = "VRC6 Channel",
+	},
+	{
+		.key = "fceumm_apu_vrc7",
+		.desc = "VRC7 Channel",
+	},
+	{
+		.key = "fceumm_apu_mmc5",
+		.desc = "MMC5 Channel",
+	},
+	{
+		.key = "fceumm_sndrate_hint",
+		.desc = "Sample Rate",
+	},
+	{
+		.key = "fceumm_removetrianglenoise",
+		.desc = "Reduce Tri. Popping",
+	},
+	{
+		.key = "fceumm_reducedmcpopping",
+		.desc = "Reduce DMC Popping",
+	},
+	{
 		.key = "fceumm_swapduty",
 		.desc = "Famiclone Audio",
 	},
@@ -87,6 +123,11 @@ static const struct core_override_option fceumm_core_option_overrides[] = {
 	{
 		.key = "fceumm_aspect",
 		.default_value = "Pixel",
+		.blocked = true
+	},
+	{
+		.key = "fceumm_hdpacks",
+		.default_value = "disabled",
 		.blocked = true
 	},
 	{

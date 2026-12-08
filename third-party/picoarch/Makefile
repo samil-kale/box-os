@@ -48,7 +48,7 @@ fbalpha_REVISION = b25b724ba2046f00f6615a6ffd4eed85a7e367a0
 
 fceumm_REPO = https://github.com/libretro/libretro-fceumm
 fceumm_MAKEFILE = Makefile.libretro
-fceumm_REVISION = ad2c71d8b6ce1f7b99b2d4cade3bd139b67f3efa # known good revision
+fceumm_REVISION = fb919fb6fa881aaa6279b765d480220579e5c606 # known good revision
 
 gambatte_REPO = https://github.com/libretro/gambatte-libretro
 gambatte_REVISION = 90701d6e5d68d31ead49f92f222c144c44a2645c # known good revision
