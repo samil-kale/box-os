@@ -1,71 +1,103 @@
+<div align="center">
+
 # box-os
 
-_box-os is a port of the popular [MiniUI](https://github.com/shauninman/MiniUI) custom launcher and integrated in-game menu, compatible with the [Miyoo Mini Plus](https://www.aliexpress.com/item/1005005215387485.html) handheld emulator_
+**A minimal, polished OS for the Miyoo Mini Plus.**<br>
+Your games stand on shelves as boxes. Pick one, play, and box-os gets out of the way.
 
-While stability remains a focus, releases will be rolling and bugs can be expected when new features are added.
+<img src="docs/carousel.gif" width="640" alt="The box-os launcher: Super Nintendo, PlayStation and Master System games as 3D boxes on their shelves">
 
-**For Developers**: Refer to [BUILD.md](BUILD.md) for build instructions.
+[Download](https://github.com/samil-kale/box-os/releases/latest) · [Installation](#installation) · [Systems](#supported-systems) · [Controls](#controls) · [Building](BUILD.md)
 
-# Project Information
+</div>
 
-This project now has a release candidate, and barring any major bugs or issues found, will be graduated to v1.0 some time after publishing. The download files can be found [here](#)
+## What it is
 
-The following are the list of features that will be worked on to take advantage of the WiFi chip in the Miyoo Mini Plus (in no particular order):
-* WiFi configuration tool and OTA updates
-* File Transfer tool
-* Cloud Saves
-* Retroachievements
-* RTC Sync
-* NetPlay
+box-os replaces the stock launcher of the Miyoo Mini Plus. It starts straight into your library, runs each system on its own libretro core and puts the same menu on top of every game. There is nothing to theme and nothing to set up first: copy it to the SD card, add your games, play.
 
-## Contributing
+It keeps the idea of [MiniUI](https://github.com/shauninman/MiniUI): fewer things, done well. On top of that it adds what is worth having on a handheld with WiFi: real box art on 3D shelves, a cover scraper and a few network tools.
 
-If you'd like to contribute to the project:
-* For bugs, simply raise a pull request and it will be assessed on it's own merits.
-* For features, first build and release a .pak as an Emu add-on in your own project on GitHub. If you'd then like to have this included in the project as an official extra, raise a pull request that links your code into the `vendor` folder, and include a modified `make` script. This will ensure an ever-green approach to including your work in the box-os repository.
-* If your feature requires modification to the core components such as `keymon`, `batmon`, `main`, `common`, `mmenu` or `msettings`, feel free to discuss with me your ideas in the [Retro Gaming Handhelds discord server](https://discord.gg/retro-game-handhelds-529983248114122762), and we can co-ordinate our combined efforts.
+## Highlights
 
----
+- **Games on shelves.** One shelf per system, every game a 3D box with spine, lid and reflection, drawn in software at 60 fps. ← → browse, ↑ ↓ change the shelf, L1 / R1 jump to the previous or next letter.
+- **Box art, loaded for you.** *Settings › Scraper* loads the missing covers of one system or all of them from [libretro-thumbnails](https://github.com/libretro-thumbnails) over WiFi, in the region you pick, and resizes them on the device. Your own covers go into `Roms/<system>/imgs/`, see [COVERS.md](sdcard/COVERS.md).
+- **One menu in every game.** MENU opens Continue, Save, Load, Advanced and Quit, with eight save slots and a screenshot for each.
+- **Pick up where you left off.** X in the launcher resumes a game from its last save state. Switch off during a game and box-os quicksaves and resumes it on the next start. It also quicksaves and switches off before the battery runs out.
+- **Recently Played** comes first once you have played a game.
+- **Sleeps on its own.** After 30 seconds without input in the launcher or a menu, or when you press POWER. Two minutes asleep and it switches off.
+- **WiFi when you want it.** Join networks with the on-screen keyboard, set the clock over NTP, copy files to the SD card with the built-in FTP server, and save battery with WiFi power save.
+- **Clean names.** File extensions and region tags stay hidden, arcade ROMs show their full titles.
 
-# MiniUI
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/settings.gif" width="280" alt="Settings and the list of WiFi networks"></td>
+<td align="center" width="33%"><img src="docs/scraper.gif" width="280" alt="The scraper loading the missing Super Nintendo covers"></td>
+<td align="center" width="33%"><img src="docs/menu.gif" width="280" alt="The in-game menu saving to a slot"></td>
+</tr>
+<tr>
+<td align="center"><b>Settings</b><br>WiFi, FTP, NTP, brightness, volume and the power button on one page</td>
+<td align="center"><b>Scraper</b><br>Missing covers load over WiFi and the shelf fills in</td>
+<td align="center"><b>In-game menu</b><br>Save states in eight slots, each with a preview</td>
+</tr>
+</table>
 
-_MiniUI is a custom launcher and integrated in-game menu for the [Miyoo Mini](https://lemiyoo.cn/product/143.html) handheld emulator_
+## Supported systems
 
-MiniUI is simple, some might say to a fault. That's okay. I think it's one of those things where, if you like it, even just a little bit, you'll love it. (For the uninitiated, MiniUI is a direct descendent of [MinUI](https://github.com/shauninman/MinUI) which itself is a distillation of the stock launcher and menu of the [Trimui Model S](http://www.trimui.com).)
+| System | Folder in `Roms` | Emulator |
+|---|---|---|
+| Game Boy | `Game Boy (GB)` | [gambatte](https://github.com/libretro/gambatte-libretro) |
+| Game Boy Color | `Game Boy Color (GBC)` | [gambatte](https://github.com/libretro/gambatte-libretro) |
+| Game Boy Advance | `Game Boy Advance (GBA)` | [gpSP](https://github.com/libretro/gpsp) |
+| Nintendo Entertainment System | `Nintendo Entertainment System (FC)` | [FCEUmm](https://github.com/libretro/libretro-fceumm) |
+| Super Nintendo | `Super Nintendo Entertainment System (SFC)` | [Supafaust](https://github.com/libretro/supafaust) |
+| Sega Master System | `Sega Master System (SMS)` | [PicoDrive](https://github.com/irixxxx/picodrive) |
+| Sega Game Gear | `Sega Game Gear (GG)` | [PicoDrive](https://github.com/irixxxx/picodrive) |
+| Sega Genesis / Mega Drive | `Sega Genesis (MD)` | [PicoDrive](https://github.com/irixxxx/picodrive) |
+| Sony PlayStation | `Sony PlayStation (PS)` | [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed) |
+| Arcade | `Arcade (FBA)` | [FB Alpha](https://github.com/libretro/fbalpha) |
 
-MiniUI is defined by no. No boxart. No video previews. No background menu music. No custom themes. No runners-up. MiniUI wants to disappear and speed you on your way. MiniUI is unapologetically opinionated software. Sorry not sorry. 
+The tag in parentheses picks the emulator, the rest of the name is yours: `Roms/Super Nintendo (SFC)` works just as well and shows as *Super Nintendo*.
 
-Check the [Releases](#) for the latest and if you want more info about features and setup before downloading, the readme included in every release is also available [here](#) (without formatting).
+BIOS files go into `Bios/<tag>`, for example `Bios/PS`. [`Bios/_checksums.md5`](sdcard/Bios/_checksums.md5) lists every file box-os knows and its checksum. Arcade ROMs larger than 50 MB load with a swap file.
 
-## Key features
+## Installation
 
-- Simple launcher, simple SD card
-- No launcher settings or configuration
-- Automatically hides extension and region/version cruft in display names
-- Consistent in-emulator menu with quick access to save states, disc changing, and emulator options
-- Automatically sleeps after 30 seconds or press POWER to sleep (and later, wake)
-- Automatically powers off while asleep after two minutes or hold POWER for one second
-- Automatically resumes right where you left off if powered off while in-game
-- Resume from manually created, last used save state by pressing X in the launcher instead of A
-- Streamlined emulator frontend (picoarch + libretro cores)
+1. Format a microSD card as FAT32.
+2. Download the latest `box-os-<date>-<n>-base.zip` from [Releases](https://github.com/samil-kale/box-os/releases/latest).
+3. Extract it to the root of the card. You get `Bios`, `Roms`, `Saves`, `miyoo354` and `COVERS.md`.
+4. Copy your games into the folders in `Roms` and your BIOS files into `Bios`.
+5. Put the card into the Miyoo Mini Plus and switch it on. box-os installs itself, shows *Installation complete* and starts.
 
-## Stock systems
+**Updating:** extract just the `miyoo354` folder of a newer release onto the card and switch on. box-os shows *Updating* and replaces only itself: games, saves, BIOS files and settings stay.
 
-- Game Boy
-- Game Boy Color
-- Game Boy Advance
-- Nintendo Entertainment System
-- Super Nintendo Entertainment System
-- Sega Genesis
-- Sega Master System
-- Sega Game Gear
-- Sony PlayStation
-- Arcade (FB Alpha)
+## Controls
 
-## Extra Extras
+| Button | In the launcher | In a game |
+|---|---|---|
+| ← → | Browse the shelf | |
+| ↑ ↓ | Change the shelf | |
+| L1 / R1 | Previous / next letter | |
+| A | Start the game | |
+| X | Resume from the last save state | |
+| MENU | Open or close Settings | Open the in-game menu |
+| VOL− / VOL+ | Volume | Volume |
+| MENU + VOL− / VOL+ | Brightness | Brightness |
+| POWER | Sleep, or switch off (*Settings › Power button*) | Sleep, or quicksave and switch off |
+| Hold POWER for a second | Switch off | Quicksave and switch off |
 
-The community has created a bunch of additional paks, some tools and utilities, others paks based on cores created for Onion. I do not support these paks, nor have I done any sort of quality checks on them. They may lack the polish, features, and performance of my official stock and extras paks.
+In Settings and in the in-game menu, ↑ ↓ choose a row, A changes or opens it, ← → change values and save slots, and B goes back.
 
-- [tiduscrying](https://github.com/tiduscrying/MiniUI-Extra-Extras)
-- [westoncampbell](https://github.com/westoncampbell/MiyooMini/releases/tag/MiniUI-OnionPAKs)
-- [eggs](https://www.dropbox.com/sh/hqcsr1h1d7f8nr3/AABtSOygIX_e4mio3rkLetWTa?preview=MiniUI_Tools.zip)
+## Built on
+
+box-os stands on the work of many people:
+
+- **[MiniUI](https://github.com/shauninman/MiniUI)** by Shaun Inman: the launcher, the in-game menu and the idea that less is more. MiniUI itself descends from [MinUI](https://github.com/shauninman/MinUI), a distillation of the Trimui Model S stock launcher.
+- **[DotUI](https://github.com/Xpndable/DotUI)** by Xpndable: the port of MiniUI to the Miyoo Mini Plus.
+- **[DotUI-X](https://github.com/anzz1/DotUI-X)** by anzz1: the experimental DotUI fork box-os grew out of, with anzz1's miyoomini-toolchain and the Miyoo Mini ports of SDL 1.2 and picoarch.
+- **[picoarch](https://git.crowdedwood.com/picoarch)** by neonloop: the small libretro frontend that runs every game.
+- **[libretro](https://www.libretro.com)** and the authors of every core listed above.
+- **[libretro-thumbnails](https://github.com/libretro-thumbnails)**: the box art the scraper loads.
+- **latency_reduction** by eggs: lower audio latency on the Miyoo Mini.
+- **[Mbed TLS](https://github.com/Mbed-TLS/mbedtls)** for the scraper's HTTPS and **[MiniZip](http://www.winimage.com/zLibDll/minizip.html)** for the installer.
+
+box-os ships no games, BIOS files or box art.
