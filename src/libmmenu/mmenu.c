@@ -277,11 +277,11 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 		SDL_RWops* out = SDL_RWFromFile(thumb_path, "wb");
 		if (total_discs) {
 			char* disc_path = disc_paths[disc];
-			putFile(txt_path, disc_path + strlen(base_path));
+			putFileAtomic(txt_path, disc_path + strlen(base_path));
 		}
 		SDL_SaveBMP_RW(preview, out, 1);
 		SDL_FreeSurface(preview);
-		putInt(slot_path, slot);
+		putIntAtomic(slot_path, slot);
 	}
 	else if (requested_state==kRequestLoad) {
 		char save_path[256];
@@ -299,7 +299,7 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 			}
 		}
 		status = kStatusLoadSlot + slot;
-		putInt(slot_path, slot);
+		putIntAtomic(slot_path, slot);
 	}
 	
 	for (int i=0; i<total_discs; i++) {
@@ -311,7 +311,7 @@ static MenuReturnStatus SaveLoad(char* rom_path, char* save_path_template, SDL_S
 
 static void SystemRequest(MenuRequestState request, char* rom_path, AutoSave_t autosave) { // sleep or power off, with a quicksave to resume from
 	autosave();
-	putFile(kAutoResumePath, rom_path + strlen(Paths.rootDir));
+	putFileAtomic(kAutoResumePath, rom_path + strlen(Paths.rootDir));
 	if (request==kRequestSleep) {
 		fauxSleep();
 		unlink(kAutoResumePath);
@@ -506,11 +506,11 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 					SDL_RWops* out = SDL_RWFromFile(thumb_path, "wb");
 					if (total_discs) {
 						char* disc_path = disc_paths[disc];
-						putFile(txt_path, disc_path + strlen(base_path));
+						putFileAtomic(txt_path, disc_path + strlen(base_path));
 					}
 					SDL_SaveBMP_RW(preview, out, 1);
 					SDL_FreeSurface(preview);
-					putInt(slot_path, slot);
+					putIntAtomic(slot_path, slot);
 					quit = 1;
 				}
 				break;
@@ -528,7 +528,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 						}
 					}
 					status = kStatusLoadSlot + slot;
-					putInt(slot_path, slot);
+					putIntAtomic(slot_path, slot);
 					quit = 1;
 				}
 				break;

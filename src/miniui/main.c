@@ -386,15 +386,21 @@ static int restore_selected = 0;
 
 #define kMaxRecents 21 // a multiple of all menu rows
 static void saveRecents(void) {
-	FILE* file = fopen(Paths.recentPath, "w");
-	if (file) {
-		for (int i=0; i<recents->count; i++) {
-			Recent* recent = recents->items[i];
-			fputs(recent->path, file);
-			putc('\n', file);
-		}
-		fclose(file);
+	size_t size = 1;
+	for (int i=0; i<recents->count; i++) {
+		Recent* recent = recents->items[i];
+		size += strlen(recent->path) + 1;
 	}
+	char* contents = malloc(size);
+	if (!contents) return;
+	char* end = contents;
+	*end = '\0';
+	for (int i=0; i<recents->count; i++) {
+		Recent* recent = recents->items[i];
+		end += sprintf(end, "%s\n", recent->path);
+	}
+	putFileAtomic(Paths.recentPath, contents);
+	free(contents);
 }
 static void addRecent(char* path) {
 	path += strlen(Paths.rootDir); // makes paths platform agnostic

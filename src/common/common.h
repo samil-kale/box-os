@@ -266,6 +266,8 @@ void putFile(char* path, char* contents);
 void getFile(char* path, char* buffer, size_t buffer_size);
 void putInt(char* path, int value);
 int getInt(char* path);
+void putFileAtomic(char* path, char* contents);
+void putIntAtomic(char* path, int value);
 
 void GFX_init(void);
 void GFX_ready(void);
