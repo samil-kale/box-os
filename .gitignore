@@ -9,6 +9,7 @@ Thumbs.db
 
 *.o
 *.so
+*.a
 *.map
 *.idb
 *.pdb
@@ -33,6 +34,8 @@ say
 !say/
 blank
 !blank/
+powersave
+!powersave/
 
 miniunz
 !miniunz/

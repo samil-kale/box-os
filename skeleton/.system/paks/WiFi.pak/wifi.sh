@@ -1,7 +1,7 @@
 #!/bin/sh
 # WiFi.pak, switches the wifi hardware and its services for the launcher
 # which keeps the setting in $USERDATA_PATH/.wifi/wifi_on.txt
-# usage: wifi.sh on|off|renew|ftp|ntp
+# usage: wifi.sh on|off|renew|ftp|ntp|powersave
 
 DIR=$(dirname "$0")
 CONF=/appconfigs/wpa_supplicant.conf
@@ -18,6 +18,14 @@ update_ntp() {
 	killall ntpd > /dev/null 2>&1
 	if [ -f "$USERDATA_PATH/.wifi/ntp_on.txt" ]; then
 		ntpd -p 216.239.35.12 -S "/sbin/hwclock -w -u" > /dev/null 2>&1 &
+	fi
+}
+# power save is on unless $USERDATA_PATH/.wifi/powersave_off.txt, the launcher turns it off while it loads covers
+update_powersave() {
+	if [ -f "$USERDATA_PATH/.wifi/powersave_off.txt" ]; then
+		powersave off
+	else
+		powersave on
 	fi
 }
 
@@ -48,6 +56,7 @@ on)
 
 	update_ftp
 	update_ntp
+	update_powersave
 	;;
 off)
 	killall ntpd > /dev/null 2>&1 &
@@ -69,5 +78,8 @@ ftp)
 	;;
 ntp)
 	update_ntp
+	;;
+powersave)
+	update_powersave
 	;;
 esac

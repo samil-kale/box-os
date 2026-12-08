@@ -16,6 +16,16 @@
 #include <sys/un.h>
 #include <math.h>
 #include <pthread.h>
+#include <errno.h>
+#include <netdb.h>
+#include <strings.h>
+#include <zlib.h>
+#include <mbedtls/ssl.h>
+#include <mbedtls/net_sockets.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/x509_crt.h>
+#include <psa/crypto.h>
 
 #include "../common/common.h"
 
@@ -92,13 +102,17 @@ static int isFbaDir(char* path) {
 
 static void* libmamedb = 0;
 static char* (*_fbadb_en)(char* name) = (void*)-1;
-static char* getFbaName(char* display_name) {
+static char* getFbaTitle(char* display_name) { // the full name in the db, with its regions and versions
 	if (_fbadb_en == (void*)-1) {
 		if (!libmamedb) libmamedb = dlopen("libmamedb.so", RTLD_LAZY);
 		if (libmamedb) _fbadb_en = dlsym(libmamedb, "fbadb_en");
 		else _fbadb_en = 0;
 	}
 	if (_fbadb_en) _fbadb_en(display_name);
+	return display_name;
+}
+static char* getFbaName(char* display_name) {
+	getFbaTitle(display_name);
 	trimTrailingParens(display_name); // the db names end in regions and versions too
 	char* other = strstr(display_name, " / "); // and add other titles, as the Japanese one
 	if (other) other[0] = '\0';
@@ -1263,6 +1277,7 @@ typedef struct Box {
 	uint16_t* spine; // NULL without one
 	uint16_t lid;
 	int cover; // kCover*
+	int covered; // painted with its cover, else with its name
 	unsigned long used; // the last frame that showed or wanted it
 } Box;
 static Box boxes[kMaxBoxes];
@@ -1317,6 +1332,15 @@ static SDL_Surface* scaleImage(SDL_Surface* image, int width, int height) { // a
 	SDL_FreeSurface(src);
 	return dst;
 }
+static SDL_Surface* fitImage(SDL_Surface* image, int width, int height) { // into width x height, keeps its shape
+	double scale = (double)width / image->w;
+	if ((double)height / image->h < scale) scale = (double)height / image->h;
+	int fitted_width = image->w * scale + 0.5;
+	int fitted_height = image->h * scale + 0.5;
+	if (fitted_width<8) fitted_width = 8;
+	if (fitted_height<8) fitted_height = 8;
+	return scaleImage(image, fitted_width, fitted_height);
+}
 static SDL_Surface* loadCover(char* path, int width, int height, uint32_t* average) { // fitted into width x height, keeps its shape, NULL without one
 	if (!exists(path)) return NULL;
 	
@@ -1326,13 +1350,7 @@ static SDL_Surface* loadCover(char* path, int width, int height, uint32_t* avera
 		return NULL;
 	}
 	
-	double scale = (double)width / image->w;
-	if ((double)height / image->h < scale) scale = (double)height / image->h;
-	int fitted_width = image->w * scale + 0.5;
-	int fitted_height = image->h * scale + 0.5;
-	if (fitted_width<8) fitted_width = 8;
-	if (fitted_height<8) fitted_height = 8;
-	SDL_Surface* fitted = scaleImage(image, fitted_width, fitted_height);
+	SDL_Surface* fitted = fitImage(image, width, height);
 	SDL_FreeSurface(image);
 
 	uint64_t a = 0, r = 0, g = 0, b = 0; // the colors weighted by their alpha
@@ -1472,6 +1490,7 @@ static uint16_t getRGB565(uint32_t rgb) {
 }
 static void Box_paint(Box* self, SDL_Surface* cover, uint32_t average) { // its textures, with the colors of the cover or gray without one
 	Shape* shape = getShape(self->path);
+	self->covered = cover!=NULL;
 	self->width = cover ? cover->w : shape->width;
 	self->height = cover ? cover->h : shape->height;
 	self->depth = shape->depth;
@@ -1939,6 +1958,12 @@ static int Carousel_load(void) { // takes a decoded cover and requests the next 
 	}
 	return changed;
 }
+static void Carousel_reload(void) { // the boxes painted without a cover look for it again, Settings › Covers saved new ones
+	for (int i=0; i<kMaxBoxes; i++) {
+		Box* box = &boxes[i];
+		if (box->path[0] && box->cover==kCoverDone && !box->covered) box->cover = kCoverWaiting;
+	}
+}
 static int isLaunchable(Entry* entry) { // opens a game rather than a folder, like openDirectory()
 	if (entry->type!=kEntryDir) return 1;
 	char auto_path[256];
@@ -1987,7 +2012,7 @@ static void Carousel_quit(void) {
 
 // wifi, joins networks over the control interface of wpa_supplicant, which saves them in its config
 // WiFi.pak/wifi.sh switches the hardware and the services, $USERDATA_PATH/.wifi/wifi_on.txt keeps the setting,
-// ftp_on.txt and ntp_on.txt next to it those of FTP and NTP
+// ftp_on.txt and ntp_on.txt next to it those of FTP and NTP, powersave_off.txt that of the power save, on without it
 
 #define kWifiCtrlPath "/var/run/wpa_supplicant/wlan0"
 #define kWifiReplyPath "/tmp/miniui-wpa" // our end of the control interface
@@ -2047,7 +2072,10 @@ static int Wifi_command(char* cmd) { // 1 when wpa_supplicant replied OK
 	char reply[64];
 	return Wifi_request(cmd, reply, sizeof(reply))>0 && prefixMatch("OK", reply);
 }
-static void Wifi_run(char* action) { // on, off, renew, ftp or ntp, in the background
+static int Covers_isLoading(void);
+static void Covers_stop(void);
+
+static void Wifi_run(char* action) { // on, off, renew, ftp, ntp or powersave, in the background
 	char cmd[256];
 	snprintf(cmd, sizeof(cmd), "LD_PRELOAD= '%s/WiFi.pak/wifi.sh' %s > /dev/null 2>&1 &", Paths.paksDir, action);
 	system(cmd);
@@ -2058,6 +2086,7 @@ static void Wifi_toggle(void) {
 	mkdir(path, 0755);
 	snprintf(path, sizeof(path), "%s/.wifi/wifi_on.txt", Paths.userdataDir);
 	if (isWifiOn()) {
+		Covers_stop();
 		unlink(path);
 		Wifi_close();
 		wifi_ssid[0] = '\0';
@@ -2080,6 +2109,18 @@ static void Wifi_toggleService(char* service) {
 	if (exists(path)) unlink(path);
 	else touch(path);
 	Wifi_run(service); // starts or stops it to match
+}
+static int Wifi_isPowerSaveOn(void) { // on unless powersave_off.txt
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.wifi/powersave_off.txt", Paths.userdataDir);
+	return !exists(path);
+}
+static void Wifi_togglePowerSave(void) {
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.wifi/powersave_off.txt", Paths.userdataDir);
+	if (exists(path)) unlink(path);
+	else touch(path);
+	if (!Covers_isLoading()) Wifi_run("powersave"); // off while covers load, they switch it to the setting afterwards
 }
 
 static void decodeSsid(char* in, char* out, int out_size) { // undoes the escaping in the replies of wpa_supplicant
@@ -2240,27 +2281,1004 @@ static void Wifi_poll(void) { // follows joining wifi_target, call after Wifi_up
 
 ///////////////////////////////////////
 
-// settings, opened with MENU, the wifi networks and the keyboard for their password
+// covers, Settings › Covers loads the missing box art from the libretro thumbnails' GitHub repositories over https:
+// one listing of Named_Boxarts per system, a rom matches by its exact name, else by its name without brackets,
+// "The", accents and punctuation, preferring the region chosen; one thread downloads over kept-alive connections
+// while a second one fits each cover into its system's box and saves it to imgs/<rom name>.png
+// the wifi's power save is off while they load, then back to its setting
+
+#define kCoversListingHost "api.github.com" // 60 listings an hour without an account
+#define kCoversImageHost "raw.githubusercontent.com"
+#define kCoversCertificates "cacert.pem" // in res, Mozilla's root certificates as curl.se extracts them
+#define kHttpPoll 250 // ms a read waits before it checks whether the load stops
+#define kHttpTimeout 15000 // ms without data until a request fails
+#define kHttpMaxBody (16*1024*1024) // the largest listing, of the NES, is about 5 MB
+#define kMaxCoverSystems 32
+
+static char* covers_repos[][2] = { // the repository of libretro-thumbnails for a system's tag
+	{"FBA", "SNK_-_Neo_Geo"}, // the Neo Geo boxes, matched by the full names of the arcade games
+	{"GB", "Nintendo_-_Game_Boy"},
+	{"GBC", "Nintendo_-_Game_Boy_Color"},
+	{"GBA", "Nintendo_-_Game_Boy_Advance"},
+	{"FC", "Nintendo_-_Nintendo_Entertainment_System"},
+	{"SFC", "Nintendo_-_Super_Nintendo_Entertainment_System"},
+	{"MD", "Sega_-_Mega_Drive_-_Genesis"},
+	{"SMS", "Sega_-_Master_System_-_Mark_III"},
+	{"GG", "Sega_-_Game_Gear"},
+	{"PS", "Sony_-_PlayStation"},
+	{NULL, NULL},
+};
+#define kCoversRegionCount 4
+static char* covers_regions[kCoversRegionCount] = {"Europe", "USA", "Japan", "World"};
+
+enum {
+	kCoversErrorNone,
+	kCoversErrorNetwork,
+	kCoversErrorClock, // the server's certificate is not valid by the clock
+	kCoversErrorLater, // GitHub's limit, or a server error
+};
+static char* covers_errors[] = {"", "No connection", "Check the clock", "Try again later"};
+
+enum { // of the load
+	kCoversIdle,
+	kCoversLoading,
+	kCoversFinished, // its thread ended, the main thread joins it
+};
+enum { // of a system in the load
+	kCoversOut,
+	kCoversQueued,
+	kCoversActive,
+};
+
+typedef struct CoverRom {
+	char path[256]; // of its cover
+	char name[256]; // matched with the names of the boxes
+} CoverRom;
+typedef struct CoverSystem {
+	char path[256]; // of its folder
+	char name[256]; // in its row
+	char* repo;
+	Array* roms; // CoverRom, those without a cover as of the last scan
+	int missing; // covers, without the ones not found
+	int not_found; // libretro has no box for them
+	int done; // of the load, saved or not found
+	int total;
+	int state; // kCoversOut, kCoversQueued or kCoversActive
+} CoverSystem;
+
+static CoverSystem covers_systems[kMaxCoverSystems];
+static int covers_system_count = 0;
+static int covers_scanned = 0; // the counts are current
+static Array* covers_not_found = NULL; // paths of the covers libretro has no box for, until MiniUI quits
+static int covers_region = 0; // preferred, $USERDATA_PATH/.miniui/covers_region.txt keeps it
+static int covers_selected = 1; // row, 0:the region,1:all systems,2 on:a system
+static int covers_start = 0; // first visible row
+
+static pthread_t covers_thread; // downloads, starts the one that saves
+static pthread_mutex_t covers_mutex = PTHREAD_MUTEX_INITIALIZER; // guards what the threads share
+static pthread_cond_t covers_cond = PTHREAD_COND_INITIALIZER; // a downloaded image came or was taken, or the download ended
+static int covers_state = kCoversIdle;
+static int covers_target = -1; // of the load, a system's index or -1 for all
+static int covers_next = -2; // loaded once the load running stopped, -2 for none
+static int covers_stop = 0;
+static int covers_error = kCoversErrorNone; // why the last load stopped
+static int covers_done = 0; // of the load, saved or not found
+static int covers_total = 0;
+static int covers_saved = 0; // counts the covers saved, the carousel looks for them
+static int covers_version = 0; // counts the changes of the status, the pages redraw
+static int covers_shown_version = 0;
+static int covers_shown_saved = 0;
+static char* covers_image = NULL; // downloaded, NULL once the saving thread took it
+static int covers_image_size = 0;
+static CoverRom* covers_image_rom = NULL;
+static int covers_image_system = 0;
+static int covers_downloading = 0; // the saving thread ends once it is 0 and it saved the last image
+
+static int Covers_stopping(void) {
+	pthread_mutex_lock(&covers_mutex);
+	int stop = covers_stop;
+	pthread_mutex_unlock(&covers_mutex);
+	return stop;
+}
+
+// https, a connection kept alive per host, the certificates checked against Mozilla's roots
+
+typedef struct Https {
+	char host[64]; // connected to, empty without
+	int fd; // -1 without
+	mbedtls_ssl_context ssl;
+	unsigned char in[16384]; // received, not read yet
+	int in_pos;
+	int in_length;
+} Https;
+static mbedtls_entropy_context https_entropy;
+static mbedtls_ctr_drbg_context https_drbg;
+static mbedtls_x509_crt https_certificates;
+static mbedtls_ssl_config https_config;
+static int https_ready = 0;
+
+static void Https_quit(void) {
+	mbedtls_ssl_config_free(&https_config);
+	mbedtls_x509_crt_free(&https_certificates);
+	mbedtls_ctr_drbg_free(&https_drbg);
+	mbedtls_entropy_free(&https_entropy);
+	https_ready = 0;
+}
+static int Https_init(void) { // once, 0 without the certificates
+	if (https_ready) return 1;
+	mbedtls_entropy_init(&https_entropy);
+	mbedtls_ctr_drbg_init(&https_drbg);
+	mbedtls_x509_crt_init(&https_certificates);
+	mbedtls_ssl_config_init(&https_config);
+	char path[256];
+	snprintf(path, sizeof(path), "%s/%s", Paths.resDir, kCoversCertificates);
+	int ok = psa_crypto_init()==PSA_SUCCESS // tls 1.3 needs it
+		&& mbedtls_ctr_drbg_seed(&https_drbg, mbedtls_entropy_func, &https_entropy, (const unsigned char*)"MiniUI", 6)==0
+		&& mbedtls_x509_crt_parse_file(&https_certificates, path)>=0
+		&& mbedtls_ssl_config_defaults(&https_config, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT)==0;
+	if (!ok) {
+		Https_quit();
+		return 0;
+	}
+	mbedtls_ssl_conf_authmode(&https_config, MBEDTLS_SSL_VERIFY_REQUIRED);
+	mbedtls_ssl_conf_ca_chain(&https_config, &https_certificates, NULL);
+	mbedtls_ssl_conf_rng(&https_config, mbedtls_ctr_drbg_random, &https_drbg);
+	https_ready = 1;
+	return 1;
+}
+
+static int Https_send(void* fd, const unsigned char* data, size_t length) {
+	int sent = send(*(int*)fd, data, length, MSG_NOSIGNAL); // no SIGPIPE when the server closed the connection
+	return sent<0 ? MBEDTLS_ERR_NET_SEND_FAILED : sent;
+}
+static int Https_receive(void* fd, unsigned char* data, size_t length) { // waits kHttpPoll at most, then the reader checks whether the load stops
+	struct pollfd pfd = {*(int*)fd, POLLIN, 0};
+	int ready = poll(&pfd, 1, kHttpPoll);
+	if (ready==0 || (ready<0 && errno==EINTR)) return MBEDTLS_ERR_SSL_WANT_READ;
+	int received = ready>0 ? recv(*(int*)fd, data, length, 0) : -1;
+	return received<0 ? MBEDTLS_ERR_NET_RECV_FAILED : received;
+}
+static int connectTo(char* host) { // over tcp to the https port, -1 when it fails or the load stops
+	struct addrinfo hints = {0};
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_STREAM;
+	struct addrinfo* list;
+	if (getaddrinfo(host, "443", &hints, &list)!=0) return -1;
+	int fd = -1;
+	for (struct addrinfo* address=list; address && fd<0; address=address->ai_next) {
+		fd = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+		if (fd<0) continue;
+		fcntl(fd, F_SETFL, O_NONBLOCK); // to give up in time
+		int connected = connect(fd, address->ai_addr, address->ai_addrlen)==0;
+		if (!connected && errno==EINPROGRESS) {
+			for (int waited=0; waited<kHttpTimeout && !Covers_stopping(); waited+=kHttpPoll) {
+				struct pollfd pfd = {fd, POLLOUT, 0};
+				if (poll(&pfd, 1, kHttpPoll)!=1) continue;
+				int error = 0;
+				socklen_t error_size = sizeof(error);
+				connected = getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &error_size)==0 && error==0;
+				break;
+			}
+		}
+		if (connected) fcntl(fd, F_SETFL, 0); // blocking again, Https_receive waits in poll()
+		else {
+			close(fd);
+			fd = -1;
+		}
+	}
+	freeaddrinfo(list);
+	return fd;
+}
+
+static void Https_close(Https* self) {
+	if (self->fd<0) return;
+	mbedtls_ssl_free(&self->ssl);
+	close(self->fd);
+	self->fd = -1;
+	self->host[0] = '\0';
+	self->in_pos = 0;
+	self->in_length = 0;
+}
+static int Https_connect(Https* self, char* host) { // returns kCoversError*
+	Https_close(self);
+	int fd = connectTo(host);
+	if (fd<0) return kCoversErrorNetwork;
+	self->fd = fd;
+	mbedtls_ssl_init(&self->ssl);
+	if (mbedtls_ssl_setup(&self->ssl, &https_config)!=0 || mbedtls_ssl_set_hostname(&self->ssl, host)!=0) {
+		Https_close(self);
+		return kCoversErrorNetwork;
+	}
+	mbedtls_ssl_set_bio(&self->ssl, &self->fd, Https_send, Https_receive, NULL);
+	int waited = 0;
+	for (;;) {
+		int result = mbedtls_ssl_handshake(&self->ssl);
+		if (result==0) break;
+		if ((result==MBEDTLS_ERR_SSL_WANT_READ || result==MBEDTLS_ERR_SSL_WANT_WRITE) && !Covers_stopping() && (waited+=kHttpPoll)<kHttpTimeout) continue;
+		int error = kCoversErrorNetwork;
+		if (result==MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && (mbedtls_ssl_get_verify_result(&self->ssl) & (MBEDTLS_X509_BADCERT_FUTURE | MBEDTLS_X509_BADCERT_EXPIRED))) error = kCoversErrorClock;
+		Https_close(self);
+		return error;
+	}
+	snprintf(self->host, sizeof(self->host), "%s", host);
+	return kCoversErrorNone;
+}
+static int Https_write(Https* self, char* data, int length) { // 1 when it is all sent
+	int waited = 0;
+	while (length>0) {
+		int sent = mbedtls_ssl_write(&self->ssl, (const unsigned char*)data, length);
+		if (sent==MBEDTLS_ERR_SSL_WANT_READ || sent==MBEDTLS_ERR_SSL_WANT_WRITE) {
+			if (Covers_stopping() || (waited+=kHttpPoll)>=kHttpTimeout) return 0;
+			continue;
+		}
+		if (sent<0) return 0;
+		data += sent;
+		length -= sent;
+	}
+	return 1;
+}
+static int Https_fill(Https* self) { // waits for more of the response, 0 when the connection closed or failed
+	int waited = 0;
+	for (;;) {
+		int received = mbedtls_ssl_read(&self->ssl, self->in, sizeof(self->in));
+		if (received>0) {
+			self->in_pos = 0;
+			self->in_length = received;
+			return 1;
+		}
+		if (received==MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
+		if (received!=MBEDTLS_ERR_SSL_WANT_READ && received!=MBEDTLS_ERR_SSL_WANT_WRITE) return 0; // closed, or failed
+		if (Covers_stopping() || (waited+=kHttpPoll)>=kHttpTimeout) return 0;
+	}
+}
+static int Https_line(Https* self, char* line, int size) { // of the head or a chunk's size, without its \r\n, 0 when the connection failed
+	int length = 0;
+	for (;;) {
+		if (self->in_pos>=self->in_length && !Https_fill(self)) return 0;
+		char c = self->in[self->in_pos++];
+		if (c=='\n') break;
+		if (c!='\r' && length<size-1) line[length++] = c;
+	}
+	line[length] = '\0';
+	return 1;
+}
+static int Https_take(Https* self, char* out, int length) { // exactly length bytes, 0 when the connection failed
+	while (length>0) {
+		if (self->in_pos>=self->in_length && !Https_fill(self)) return 0;
+		int count = self->in_length - self->in_pos;
+		if (count>length) count = length;
+		memcpy(out, self->in + self->in_pos, count);
+		self->in_pos += count;
+		out += count;
+		length -= count;
+	}
+	return 1;
+}
+static char* growBody(char* data, int* capacity, int length) { // room for length bytes and a \0, NULL past kHttpMaxBody
+	if (length+1<=*capacity) return data;
+	if (length>kHttpMaxBody) {
+		free(data);
+		return NULL;
+	}
+	while (*capacity<length+1) *capacity = *capacity ? *capacity * 2 : 65536;
+	char* grown = realloc(data, *capacity);
+	if (!grown) free(data);
+	return grown;
+}
+static int Https_request(Https* self, char* host, char* path, char** body, int* size) { // a GET over the connection, returns the status of the response, 0 when the connection failed
+	char line[1024];
+	int length = snprintf(line, sizeof(line), "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: box-os\r\n\r\n", path, host); // GitHub's API needs a User-Agent
+	if (length>=(int)sizeof(line) || !Https_write(self, line, length)) return 0;
+
+	int status = 0;
+	if (!Https_line(self, line, sizeof(line)) || sscanf(line, "HTTP/%*s %i", &status)!=1) return 0;
+	int content_length = -1;
+	int chunked = 0;
+	int closes = 0;
+	for (;;) { // the headers, until an empty line
+		if (!Https_line(self, line, sizeof(line))) return 0;
+		if (!line[0]) break;
+		if (strncasecmp(line, "Content-Length:", 15)==0) content_length = atoi(line+15);
+		else if (strncasecmp(line, "Transfer-Encoding:", 18)==0 && strstr(line+18, "chunked")) chunked = 1;
+		else if (strncasecmp(line, "Connection:", 11)==0 && strstr(line+11, "close")) closes = 1;
+	}
+
+	char* data = NULL;
+	int capacity = 0;
+	int ok = 1;
+	length = 0;
+	if (chunked) { // the API's listings
+		for (;;) {
+			if (!Https_line(self, line, sizeof(line))) {
+				ok = 0;
+				break;
+			}
+			int chunk = strtol(line, NULL, 16);
+			if (chunk<=0) { // the last one, then trailers until an empty line
+				while ((ok = Https_line(self, line, sizeof(line))) && line[0]);
+				break;
+			}
+			if (!(data = growBody(data, &capacity, length+chunk)) || !Https_take(self, data+length, chunk) || !Https_line(self, line, sizeof(line))) {
+				ok = 0;
+				break;
+			}
+			length += chunk;
+		}
+	}
+	else if (content_length>=0) { // the images
+		ok = (data = growBody(data, &capacity, content_length)) && Https_take(self, data, content_length);
+		length = content_length;
+	}
+	else { // until the server closes the connection
+		closes = 1;
+		do {
+			int count = self->in_length - self->in_pos;
+			if (!count) continue;
+			if (!(data = growBody(data, &capacity, length+count))) {
+				ok = 0;
+				break;
+			}
+			memcpy(data+length, self->in + self->in_pos, count);
+			self->in_pos = self->in_length;
+			length += count;
+		} while (Https_fill(self));
+	}
+	if (ok && !data) ok = (data = growBody(data, &capacity, 0))!=NULL; // an empty body
+	if (!ok) {
+		free(data);
+		return 0;
+	}
+	data[length] = '\0';
+	if (closes) Https_close(self);
+	*body = data;
+	*size = length;
+	return status;
+}
+static int Https_get(Https* self, char* host, char* path, char** body, int* size) { // the status of the response and its body to free, ending in \0, or -kCoversError* without a response
+	*body = NULL;
+	*size = 0;
+	int kept = exactMatch(self->host, host); // the server may have closed a connection kept alive, then once more over a new one
+	for (;;) {
+		if (!exactMatch(self->host, host)) {
+			int error = Https_connect(self, host);
+			if (error) return -error;
+		}
+		int status = Https_request(self, host, path, body, size);
+		if (status>0) return status;
+		Https_close(self);
+		if (!kept || Covers_stopping()) return -kCoversErrorNetwork;
+		kept = 0;
+	}
+}
+
+// the boxes of a system and the one of a rom
+
+typedef struct Boxart {
+	char* key; // of the name, in text after it
+	char text[]; // the name of its file without .png, then the key
+} Boxart;
+
+static void getCoverKey(char* name, char* key, int size) { // its words in lowercase letters and digits, without brackets, "the" and accents
+	static char* plain = "aaaaaaaceeeeiiiidnooooo ouuuuy saaaaaaaceeeeiiiidnooooo ouuuuy y"; // U+00C0 to U+00FF without their accents
+	char words[512];
+	int count = 0;
+	int depth = 0;
+	for (unsigned char* c=(unsigned char*)name; *c && count<(int)sizeof(words)-1; c++) {
+		char letter = ' ';
+		if (*c=='(' || *c=='[') depth++;
+		else if (*c==')' || *c==']') {
+			if (depth>0) depth--;
+		}
+		else if (depth) continue;
+		else if (isalnum(*c)) letter = tolower(*c);
+		else if (c[0]==0xC3 && c[1]>=0x80 && c[1]<=0xBF) letter = plain[*++c - 0x80];
+		words[count++] = letter;
+	}
+	words[count] = '\0';
+
+	int length = 0;
+	char* rest;
+	for (char* word=strtok_r(words, " ", &rest); word; word=strtok_r(NULL, " ", &rest)) {
+		int word_length = strlen(word);
+		if (exactMatch(word, "the") || length+word_length>=size) continue;
+		memcpy(key+length, word, word_length);
+		length += word_length;
+	}
+	key[length] = '\0';
+}
+static int getRegionScore(char* name) { // lower for a better box: the region chosen, World, the other regions, the rest, betas, demos and protos last
+	char* tags = strchr(name, '(');
+	if (!tags) return 50;
+	int score = 50;
+	if (strstr(tags, covers_regions[covers_region])) score = 0;
+	else if (strstr(tags, "World")) score = 10;
+	else {
+		for (int i=0; i<kCoversRegionCount; i++) {
+			if (strstr(tags, covers_regions[i])) {
+				score = 20 + i;
+				break;
+			}
+		}
+	}
+	if (strstr(tags, "(Beta") || strstr(tags, "(Proto") || strstr(tags, "(Demo") || strstr(tags, "(Sample") || strstr(tags, "(Pirate") || strstr(tags, "(Unl")) score += 100;
+	return score;
+}
+static Boxart* findBoxart(Array* boxarts, char* name) { // of a rom, by its exact name, else by its key, NULL without
+	char exact[256]; // with the characters libretro replaces in its file names
+	int i = 0;
+	for (; name[i] && i<(int)sizeof(exact)-1; i++) exact[i] = strchr("&*/:`<>?\\|\"", name[i]) ? '_' : name[i];
+	exact[i] = '\0';
+	char key[256];
+	getCoverKey(name, key, sizeof(key));
+
+	Boxart* best = NULL;
+	int best_score = 0;
+	for (int j=0; j<boxarts->count; j++) {
+		Boxart* boxart = boxarts->items[j];
+		if (exactMatch(boxart->text, exact)) return boxart;
+		if (!key[0] || !exactMatch(boxart->key, key)) continue;
+		int score = getRegionScore(boxart->text) * 1000 + strlen(boxart->text); // then the shortest name, with the fewest tags
+		if (!best || score<best_score) {
+			best = boxart;
+			best_score = score;
+		}
+	}
+	return best;
+}
+
+static char* readJsonString(char* in, char* out, int size) { // from after its opening quote, unescaped into out, returns where it ends, NULL when it is broken
+	int count = 0;
+	while (*in && *in!='"') {
+		unsigned int c = (unsigned char)*in++;
+		if (c=='\\') {
+			c = (unsigned char)*in++;
+			if (c=='u') { // as utf-8, the listings keep most characters as they are
+				for (int i=0; i<4; i++) {
+					if (!isxdigit((unsigned char)in[i])) return NULL;
+				}
+				unsigned int code = 0;
+				sscanf(in, "%4x", &code);
+				in += 4;
+				char utf8[3];
+				int length = 0;
+				if (code<0x80) utf8[length++] = code;
+				else if (code<0x800) {
+					utf8[length++] = 0xC0 | (code >> 6);
+					utf8[length++] = 0x80 | (code & 0x3F);
+				}
+				else {
+					utf8[length++] = 0xE0 | (code >> 12);
+					utf8[length++] = 0x80 | ((code >> 6) & 0x3F);
+					utf8[length++] = 0x80 | (code & 0x3F);
+				}
+				for (int i=0; i<length && count<size-1; i++) out[count++] = utf8[i];
+				continue;
+			}
+			if (!c) return NULL;
+			c = c=='n' ? '\n' : c=='t' ? '\t' : c=='r' ? '\r' : c=='b' ? '\b' : c=='f' ? '\f' : c; // \" \\ and \/ stay
+		}
+		if (count<size-1) out[count++] = c;
+	}
+	if (*in!='"') return NULL;
+	out[count] = '\0';
+	return in+1;
+}
+static void readListing(char* json, Array* boxarts) { // GitHub's tree of a folder, its entries each {"path": "<name>.png", ...}, a link's file holds the name of another
+	char* p = json;
+	while ((p = strstr(p, "\"path\""))) {
+		p += 6;
+		while (isspace((unsigned char)*p)) p++;
+		if (*p++!=':') continue;
+		while (isspace((unsigned char)*p)) p++;
+		if (*p++!='"') continue;
+		char name[512];
+		if (!(p = readJsonString(p, name, sizeof(name)))) break;
+		if (!suffixMatch(".png", name)) continue;
+		name[strlen(name)-4] = '\0';
+		char key[512];
+		getCoverKey(name, key, sizeof(key));
+		int length = strlen(name) + 1;
+		Boxart* boxart = malloc(sizeof(Boxart) + length + strlen(key) + 1);
+		strcpy(boxart->text, name);
+		boxart->key = boxart->text + length;
+		strcpy(boxart->key, key);
+		Array_push(boxarts, boxart);
+	}
+}
+static int Covers_list(Https* https, CoverSystem* sys, Array* boxarts) { // the boxes libretro has for a system, returns kCoversError*
+	char path[256];
+	snprintf(path, sizeof(path), "/repos/libretro-thumbnails/%s/git/trees/master:Named_Boxarts", sys->repo);
+	char* body;
+	int size;
+	int status = Https_get(https, kCoversListingHost, path, &body, &size);
+	if (status<0) return -status;
+	if (status==200) readListing(body, boxarts);
+	free(body);
+	return status==200 ? kCoversErrorNone : kCoversErrorLater;
+}
+static void encodeUrl(char* in, char* out, int size) { // percent-encodes all but letters, digits and -._~
+	int count = 0;
+	for (unsigned char* c=(unsigned char*)in; *c && count<size-4; c++) {
+		if (isalnum(*c) || strchr("-._~", *c)) out[count++] = *c;
+		else count += sprintf(out+count, "%%%02X", *c);
+	}
+	out[count] = '\0';
+}
+static int Covers_fetch(Https* https, CoverSystem* sys, Boxart* boxart, char** image, int* size) { // its png to free, *image stays NULL when libretro has none, returns kCoversError*
+	*image = NULL;
+	char name[512];
+	snprintf(name, sizeof(name), "%s", boxart->text);
+	for (int hop=0; hop<2; hop++) { // a link holds the name of another file, followed once
+		char encoded[1024];
+		encodeUrl(name, encoded, sizeof(encoded));
+		char path[1280];
+		snprintf(path, sizeof(path), "/libretro-thumbnails/%s/master/Named_Boxarts/%s.png", sys->repo, encoded);
+		char* body;
+		int length;
+		int status = Https_get(https, kCoversImageHost, path, &body, &length);
+		if (status<0) return -status;
+		if (status==200 && length>8 && memcmp(body, "\x89PNG", 4)==0) {
+			*image = body;
+			*size = length;
+			return kCoversErrorNone;
+		}
+		if (status==200 && !hop && length<(int)sizeof(name)) { // a link, to a file in the same folder
+			char* target = strrchr(body, '/');
+			snprintf(name, sizeof(name), "%s", target ? target+1 : body);
+			trimTrailingNewlines(name);
+			if (suffixMatch(".png", name)) name[strlen(name)-4] = '\0';
+			free(body);
+			continue;
+		}
+		free(body);
+		return status==403 || status==429 || status>=500 ? kCoversErrorLater : kCoversErrorNone; // else there is none
+	}
+	return kCoversErrorNone;
+}
+
+// saving, the cover fitted into its system's box as a png
+
+static void putChunk(FILE* file, char* type, unsigned char* data, uint32_t length) { // of a png, with its crc
+	unsigned char head[8] = {length >> 24, length >> 16, length >> 8, length, type[0], type[1], type[2], type[3]};
+	fwrite(head, 1, 8, file);
+	uLong crc = crc32(0, head+4, 4);
+	if (length) {
+		fwrite(data, 1, length, file);
+		crc = crc32(crc, data, length);
+	}
+	unsigned char tail[4] = {crc >> 24, crc >> 16, crc >> 8, crc};
+	fwrite(tail, 1, 4, file);
+}
+static int savePng(SDL_Surface* image, char* path) { // a 32 bit surface as 8 bit RGB, or RGBA when it has transparent pixels, 1 when it is written
+	uint32_t* px = image->pixels;
+	int stride = image->pitch / 4;
+	int channels = 3;
+	for (int y=0; y<image->h && channels==3; y++) {
+		for (int x=0; x<image->w; x++) {
+			if ((px[y * stride + x] >> 24)!=0xff) {
+				channels = 4;
+				break;
+			}
+		}
+	}
+
+	int row_size = 1 + (image->w * channels);
+	uLong raw_size = row_size * image->h;
+	unsigned char* raw = malloc(raw_size);
+	for (int y=0; y<image->h; y++) {
+		unsigned char* row = raw + (y * row_size);
+		row[0] = 1; // the Sub filter: each byte less the one of the pixel before
+		unsigned char prior[4] = {0,0,0,0};
+		for (int x=0; x<image->w; x++) {
+			uint32_t c = px[y * stride + x];
+			unsigned char bytes[4] = {c >> 16, c >> 8, c, c >> 24};
+			for (int i=0; i<channels; i++) {
+				row[1 + (x * channels) + i] = bytes[i] - prior[i];
+				prior[i] = bytes[i];
+			}
+		}
+	}
+	uLong packed_size = compressBound(raw_size);
+	unsigned char* packed = malloc(packed_size);
+	int ok = compress2(packed, &packed_size, raw, raw_size, Z_DEFAULT_COMPRESSION)==Z_OK;
+	free(raw);
+
+	FILE* file = ok ? fopen(path, "wb") : NULL;
+	if (file) {
+		uint32_t w = image->w;
+		uint32_t h = image->h;
+		unsigned char header[13] = {w >> 24, w >> 16, w >> 8, w, h >> 24, h >> 16, h >> 8, h, 8, channels==4 ? 6 : 2, 0, 0, 0};
+		fwrite("\x89PNG\r\n\x1a\n", 1, 8, file);
+		putChunk(file, "IHDR", header, sizeof(header));
+		putChunk(file, "IDAT", packed, packed_size);
+		putChunk(file, "IEND", NULL, 0);
+		ok = !ferror(file);
+		if (fclose(file)!=0) ok = 0;
+	}
+	else ok = 0;
+	free(packed);
+	return ok;
+}
+static int Covers_save(char* data, int size, char* path, Shape* shape) { // fits a downloaded box into its system's and writes it, 1 when it did
+	SDL_Surface* image = IMG_Load_RW(SDL_RWFromConstMem(data, size), 1);
+	if (!image) return 0;
+	SDL_Surface* fitted = fitImage(image, shape->width, shape->height);
+	SDL_FreeSurface(image);
+
+	char dir_path[256];
+	strcpy(dir_path, path);
+	*strrchr(dir_path, '/') = '\0';
+	mkdir(dir_path, 0755); // imgs, next to the roms
+	char part_path[264]; // the carousel never reads a cover half written
+	snprintf(part_path, sizeof(part_path), "%s.part", path);
+	int saved = savePng(fitted, part_path) && rename(part_path, path)==0;
+	if (!saved) unlink(part_path);
+	SDL_FreeSurface(fitted);
+	return saved;
+}
+static void Covers_count(CoverSystem* sys, CoverRom* rom, int saved) { // a rom of the load is done, saved or not found, call with covers_mutex locked
+	sys->missing -= 1;
+	sys->done += 1;
+	if (sys->done>=sys->total) sys->state = kCoversOut;
+	covers_done += 1;
+	if (saved) covers_saved += 1;
+	else {
+		sys->not_found += 1;
+		Array_push(covers_not_found, strdup(rom->path));
+	}
+	covers_version += 1;
+}
+static void* Covers_saveThread(void* arg) { // the downloaded covers, one at a time while the next one downloads
+	pthread_mutex_lock(&covers_mutex);
+	for (;;) {
+		if (!covers_image) {
+			if (!covers_downloading) break;
+			pthread_cond_wait(&covers_cond, &covers_mutex);
+			continue;
+		}
+		char* data = covers_image;
+		int size = covers_image_size;
+		CoverRom* rom = covers_image_rom;
+		CoverSystem* sys = &covers_systems[covers_image_system];
+		covers_image = NULL;
+		pthread_cond_broadcast(&covers_cond); // the next one may come
+		pthread_mutex_unlock(&covers_mutex);
+
+		int saved = Covers_save(data, size, rom->path, getShape(sys->path));
+		free(data);
+
+		pthread_mutex_lock(&covers_mutex);
+		Covers_count(sys, rom, saved);
+	}
+	pthread_mutex_unlock(&covers_mutex);
+	return NULL;
+}
+static void* Covers_downloadThread(void* arg) { // the boxes of the systems queued, hands each to the saving thread
+	system("LD_PRELOAD= powersave off > /dev/null 2>&1"); // answers sooner, Wifi_run("powersave") switches it to the setting afterwards
+
+	pthread_mutex_lock(&covers_mutex);
+	covers_downloading = 1;
+	pthread_mutex_unlock(&covers_mutex);
+	pthread_t save_thread;
+	pthread_create(&save_thread, NULL, &Covers_saveThread, NULL);
+
+	Https listing = {.fd=-1};
+	Https images = {.fd=-1};
+	int error = Https_init() ? kCoversErrorNone : kCoversErrorNetwork;
+	for (int i=0; i<covers_system_count && !error && !Covers_stopping(); i++) {
+		CoverSystem* sys = &covers_systems[i];
+		pthread_mutex_lock(&covers_mutex);
+		int queued = sys->state==kCoversQueued;
+		if (queued) {
+			sys->state = kCoversActive; // until its last cover is saved
+			covers_version += 1;
+		}
+		pthread_mutex_unlock(&covers_mutex);
+		if (!queued) continue;
+
+		Array* boxarts = Array_new();
+		error = Covers_list(&listing, sys, boxarts);
+		for (int j=0; j<sys->roms->count && !error && !Covers_stopping(); j++) {
+			CoverRom* rom = sys->roms->items[j];
+			Boxart* boxart = findBoxart(boxarts, rom->name);
+			char* image = NULL;
+			int size = 0;
+			if (boxart) error = Covers_fetch(&images, sys, boxart, &image, &size);
+			if (error) break;
+
+			pthread_mutex_lock(&covers_mutex);
+			if (image) {
+				while (covers_image) pthread_cond_wait(&covers_cond, &covers_mutex); // the one before is still saving
+				covers_image = image;
+				covers_image_size = size;
+				covers_image_rom = rom;
+				covers_image_system = i;
+				pthread_cond_broadcast(&covers_cond);
+			}
+			else Covers_count(sys, rom, 0); // libretro has no box for it
+			pthread_mutex_unlock(&covers_mutex);
+		}
+		StringArray_free(boxarts);
+	}
+	Https_close(&listing);
+	Https_close(&images);
+
+	pthread_mutex_lock(&covers_mutex);
+	covers_downloading = 0;
+	pthread_cond_broadcast(&covers_cond);
+	pthread_mutex_unlock(&covers_mutex);
+	pthread_join(save_thread, NULL);
+	Wifi_run("powersave"); // back to its setting
+
+	pthread_mutex_lock(&covers_mutex);
+	for (int i=0; i<covers_system_count; i++) covers_systems[i].state = kCoversOut;
+	covers_error = covers_stop ? kCoversErrorNone : error;
+	covers_state = kCoversFinished;
+	covers_version += 1;
+	pthread_mutex_unlock(&covers_mutex);
+	return NULL;
+}
+
+// the systems and their roms without a cover, read by the main thread while none load
+
+static int Covers_isNotFound(char* path) {
+	for (int i=0; i<covers_not_found->count; i++) {
+		if (exactMatch(covers_not_found->items[i], path)) return 1;
+	}
+	return 0;
+}
+static void Covers_addRoms(CoverSystem* sys, char* path, int is_fba, char* last_path) { // of a folder and its subfolders
+	Array* entries = getEntries(path);
+	for (int i=0; i<entries->count; i++) {
+		Entry* entry = entries->items[i];
+		if (entry->type==kEntryPak) continue;
+		if (!isLaunchable(entry)) {
+			Covers_addRoms(sys, entry->path, is_fba, last_path);
+			continue;
+		}
+		char cover_path[256];
+		getCoverPath(entry, cover_path);
+		if (exactMatch(cover_path, last_path) || exists(cover_path)) continue; // eg. the cue and the bin of a game share one
+		strcpy(last_path, cover_path);
+		if (Covers_isNotFound(cover_path)) {
+			sys->not_found += 1;
+			continue;
+		}
+		CoverRom* rom = malloc(sizeof(CoverRom));
+		strcpy(rom->path, cover_path);
+		strcpy(rom->name, strrchr(cover_path, '/') + 1);
+		rom->name[strlen(rom->name)-4] = '\0'; // without .png
+		if (is_fba) getFbaTitle(rom->name);
+		Array_push(sys->roms, rom);
+	}
+	EntryArray_free(entries);
+}
+static void Covers_scan(void) {
+	for (int i=0; i<covers_system_count; i++) StringArray_free(covers_systems[i].roms);
+	covers_system_count = 0;
+	if (!covers_not_found) covers_not_found = Array_new();
+
+	Directory* root = stack->items[0];
+	for (int i=0; i<root->entries->count && covers_system_count<kMaxCoverSystems; i++) {
+		Entry* entry = root->entries->items[i];
+		if (!prefixMatch(Paths.romsDir, entry->path)) continue; // recents and collections
+		char tag[256];
+		getEmuName(entry->path, tag);
+		char* repo = NULL;
+		for (int j=0; covers_repos[j][0] && !repo; j++) {
+			if (exactMatch(covers_repos[j][0], tag)) repo = covers_repos[j][1];
+		}
+		if (!repo) continue;
+
+		CoverSystem* sys = &covers_systems[covers_system_count++];
+		strcpy(sys->path, entry->path);
+		char* name = entry->name;
+		trimSortingMeta(&name);
+		strcpy(sys->name, name);
+		sys->repo = repo;
+		sys->roms = Array_new();
+		sys->not_found = 0;
+		sys->done = 0;
+		sys->total = 0;
+		sys->state = kCoversOut;
+		char last_path[256] = "";
+		Covers_addRoms(sys, entry->path, isFbaDir(entry->path), last_path);
+		sys->missing = sys->roms->count;
+	}
+	covers_scanned = 1;
+}
+static int Covers_isIdle(void) {
+	pthread_mutex_lock(&covers_mutex);
+	int idle = covers_state==kCoversIdle;
+	pthread_mutex_unlock(&covers_mutex);
+	return idle;
+}
+static void Covers_rescan(void) { // the counts are read again once they are shown
+	if (Covers_isIdle()) covers_scanned = 0;
+}
+static void Covers_ensureScanned(void) {
+	if (!covers_scanned && Covers_isIdle()) Covers_scan();
+}
+
+// the load, started, stopped and shown by the main thread
+
+static void Covers_init(void) {
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.miniui/covers_region.txt", Paths.userdataDir);
+	covers_region = getInt(path);
+	if (covers_region<0 || covers_region>=kCoversRegionCount) covers_region = 0;
+}
+static void Covers_setRegion(int step) {
+	covers_region = (covers_region + kCoversRegionCount + step) % kCoversRegionCount;
+	char path[256];
+	snprintf(path, sizeof(path), "%s/.miniui/covers_region.txt", Paths.userdataDir);
+	putInt(path, covers_region);
+}
+static void Covers_start(int target) { // call while none load
+	Covers_scan();
+	covers_done = 0;
+	covers_total = 0;
+	for (int i=0; i<covers_system_count; i++) {
+		CoverSystem* sys = &covers_systems[i];
+		if ((target<0 || target==i) && sys->missing) {
+			sys->state = kCoversQueued;
+			sys->total = sys->missing;
+			covers_total += sys->total;
+		}
+	}
+	if (!covers_total) return;
+	covers_target = target;
+	covers_error = kCoversErrorNone;
+	covers_stop = 0;
+	covers_next = -2;
+	covers_state = kCoversLoading;
+	covers_version += 1;
+	pthread_create(&covers_thread, NULL, &Covers_downloadThread, NULL);
+}
+static void Covers_load(int target) { // of a system, or of all with -1, a load running stops first
+	pthread_mutex_lock(&covers_mutex);
+	int idle = covers_state==kCoversIdle;
+	if (!idle) {
+		covers_stop = 1;
+		covers_next = target;
+	}
+	pthread_mutex_unlock(&covers_mutex);
+	if (idle) Covers_start(target);
+}
+static void Covers_stop(void) {
+	pthread_mutex_lock(&covers_mutex);
+	if (covers_state==kCoversLoading) {
+		covers_stop = 1;
+		covers_next = -2;
+	}
+	pthread_mutex_unlock(&covers_mutex);
+}
+static int Covers_isLoading(void) {
+	pthread_mutex_lock(&covers_mutex);
+	int loading = covers_state==kCoversLoading;
+	pthread_mutex_unlock(&covers_mutex);
+	return loading;
+}
+static int Covers_isLoadingTarget(int target) { // eg. A on its row stops it
+	pthread_mutex_lock(&covers_mutex);
+	int loading = covers_state==kCoversLoading && !covers_stop && covers_target==target;
+	pthread_mutex_unlock(&covers_mutex);
+	return loading;
+}
+static int Covers_getMissing(int index) { // of a system, of all with -1
+	Covers_ensureScanned();
+	pthread_mutex_lock(&covers_mutex);
+	int missing = 0;
+	for (int i=0; i<covers_system_count; i++) {
+		if (index<0 || i==index) missing += covers_systems[i].missing;
+	}
+	pthread_mutex_unlock(&covers_mutex);
+	return missing;
+}
+static char* Covers_getStatus(int index, int settings, char* status, int size, int* done, int* total) { // of a system's row, of all with -1, settings: of the row in Settings, done: of the bar, -1 without
+	Covers_ensureScanned();
+	pthread_mutex_lock(&covers_mutex);
+	*done = -1;
+	*total = 0;
+	int loading = covers_state==kCoversLoading;
+	CoverSystem* sys = index>=0 ? &covers_systems[index] : NULL;
+	if (loading && settings) snprintf(status, size, "Loading %i/%i", covers_done, covers_total);
+	else if (loading && !sys && covers_target<0) {
+		*done = covers_done;
+		*total = covers_total;
+	}
+	else if (loading && sys && sys->state==kCoversActive) {
+		*done = sys->done;
+		*total = sys->total;
+	}
+	else if (loading && sys && sys->state==kCoversQueued) snprintf(status, size, "Waiting");
+	else if (!loading && covers_error && covers_target==index) snprintf(status, size, "%s", covers_errors[covers_error]);
+	else {
+		int missing = 0;
+		int not_found = 0;
+		for (int i=0; i<covers_system_count; i++) {
+			if (index>=0 && i!=index) continue;
+			missing += covers_systems[i].missing;
+			not_found += covers_systems[i].not_found;
+		}
+		if (missing) snprintf(status, size, "%i missing", missing);
+		else if (not_found) snprintf(status, size, "%i not found", not_found);
+		else snprintf(status, size, "Complete");
+	}
+	if (*done>=0) snprintf(status, size, "%i/%i", *done, *total);
+	pthread_mutex_unlock(&covers_mutex);
+	return status;
+}
+static int Covers_update(void) { // each frame: joins a finished load and starts the next, the carousel looks for new covers, returns 1 when the status changed
+	pthread_mutex_lock(&covers_mutex);
+	int finished = covers_state==kCoversFinished;
+	int changed = covers_version!=covers_shown_version;
+	int saved = covers_saved!=covers_shown_saved;
+	int next = covers_next;
+	covers_shown_version = covers_version;
+	covers_shown_saved = covers_saved;
+	pthread_mutex_unlock(&covers_mutex);
+
+	if (saved) Carousel_reload();
+	if (finished) {
+		pthread_join(covers_thread, NULL);
+		pthread_mutex_lock(&covers_mutex);
+		covers_state = kCoversIdle;
+		covers_next = -2;
+		pthread_mutex_unlock(&covers_mutex);
+		if (next>=-1) Covers_start(next);
+		changed = 1;
+	}
+	return changed;
+}
+static void Covers_quit(void) {
+	Covers_stop();
+	int joined = Covers_isIdle();
+	for (int i=0; i<300 && !joined; i++) { // a download stops within kHttpPoll, a name lookup may take longer, then the exit ends it
+		pthread_mutex_lock(&covers_mutex);
+		int finished = covers_state==kCoversFinished;
+		pthread_mutex_unlock(&covers_mutex);
+		if (finished) {
+			pthread_join(covers_thread, NULL);
+			joined = 1;
+		}
+		else SDL_Delay(10);
+	}
+	if (!joined) { // still uses what follows
+		Wifi_run("powersave");
+		return;
+	}
+	for (int i=0; i<covers_system_count; i++) StringArray_free(covers_systems[i].roms);
+	if (covers_not_found) StringArray_free(covers_not_found);
+	if (https_ready) Https_quit();
+}
+
+///////////////////////////////////////
+
+// settings, opened with MENU, the wifi networks, the keyboard for their password and the covers to load
 
 enum {
 	kPageGames,
 	kPageSettings,
 	kPageNetworks,
 	kPagePassword,
+	kPageCovers,
 };
 
 enum {
 	kSettingWifi,
-	kSettingNetwork, // from here to kSettingNtp only shown with wifi on
+	kSettingNetwork, // from here to kSettingCovers only shown with wifi on
 	kSettingIp,
 	kSettingFtp,
 	kSettingNtp,
+	kSettingPowerSave,
+	kSettingCovers,
 	kSettingBrightness,
 	kSettingVolume,
 	kSettingPowerButton,
 	kSettingInfo,
 };
-#define kSettingCount 9
+#define kSettingCount 11
 
 #define kKeyLayerCount 3
 #define kKeyRowCount 4
@@ -2363,7 +3381,7 @@ static int Settings_getRows(int* rows) { // the settings shown, returns their nu
 	int count = 0;
 	int wifi_on = isWifiOn();
 	for (int i=0; i<kSettingCount; i++) {
-		if (!wifi_on && i>=kSettingNetwork && i<=kSettingNtp) continue;
+		if (!wifi_on && i>=kSettingNetwork && i<=kSettingCovers) continue;
 		rows[count++] = i;
 	}
 	return count;
@@ -2387,7 +3405,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 	int wifi_on = isWifiOn();
 	if (wifi_on) Wifi_updateStatus();
 
-	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Brightness", "Volume", "Power button", "Info"};
+	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Power save", "Covers", "Brightness", "Volume", "Power button", "Info"};
 	int rows[kSettingCount];
 	int count = Settings_getRows(rows);
 	for (int j=0; j<Screen.main.list.row_count && settings_start+j<count; j++) {
@@ -2396,6 +3414,9 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 
 		char* value = NULL;
 		char ip[16];
+		char covers[64];
+		int covers_done;
+		int covers_total;
 		int bar_value = -1;
 		int bar_min = 0;
 		int bar_max = 0;
@@ -2405,6 +3426,8 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 			case kSettingIp: getWifiIp(ip, sizeof(ip)); value = ip[0] ? ip : "Not connected"; break;
 			case kSettingFtp: value = Wifi_isServiceOn("ftp") ? "On" : "Off"; break;
 			case kSettingNtp: value = Wifi_isServiceOn("ntp") ? "On" : "Off"; break;
+			case kSettingPowerSave: value = Wifi_isPowerSaveOn() ? "On" : "Off"; break;
+			case kSettingCovers: value = Covers_getStatus(-1, 1, covers, sizeof(covers), &covers_done, &covers_total); break;
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
 			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
 			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
@@ -2436,6 +3459,65 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 			SDL_FreeSurface(value_text);
 		}
 		if (bar_value>=0) blitBar(surface, value_x, pill_y + ((pill_menu->h - Screen.group.bar.height) / 2), bar_value, bar_min, bar_max, selected);
+	}
+}
+
+static void Covers_open(void) { // the page, with the counts Settings read
+	Covers_ensureScanned();
+	int count = 2 + covers_system_count;
+	if (covers_selected>=count) covers_selected = count-1;
+	if (covers_start>covers_selected) covers_start = covers_selected;
+}
+static void Covers_move(int step) { // to the next row, keeps it visible
+	int count = 2 + covers_system_count; // the region, all systems, then a row per system
+	covers_selected = (covers_selected + count + step) % count;
+	int row_count = Screen.main.list.row_count;
+	if (covers_selected<covers_start) covers_start = covers_selected;
+	else if (covers_selected>=covers_start+row_count) covers_start = covers_selected - row_count + 1;
+}
+static void Covers_blit(SDL_Surface* surface, int group_width) {
+	blitTitle(surface, "Covers", group_width);
+
+	int count = 2 + covers_system_count;
+	for (int j=0; j<Screen.main.list.row_count && covers_start+j<count; j++) {
+		int row = covers_start + j;
+		int selected = row==covers_selected;
+		char* label;
+		char status[64];
+		int done = -1;
+		int total = 0;
+		if (row==0) {
+			label = "Region";
+			snprintf(status, sizeof(status), "%s", covers_regions[covers_region]);
+		}
+		else {
+			int index = row - 2; // -1 for all
+			label = index<0 ? "All systems" : covers_systems[index].name;
+			Covers_getStatus(index, 0, status, sizeof(status), &done, &total);
+		}
+
+		int x = Screen.main.list.x;
+		int y = Screen.main.list.y + (j * Screen.main.list.line_height);
+		int pill_y = y - ((Screen.main.list.row_height - Screen.main.list.line_height) / 2);
+		int width = Screen.width - (2 * Screen.main.list.x);
+		if (selected) GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), x, pill_y, width);
+
+		// from the right: the status, then the bar of the progress
+		int right = x + width - Screen.main.list.ox;
+		SDL_Surface* text = GFX_getText(status, 0, selected ? 1 : 3);
+		right -= text->w;
+		SDL_BlitSurface(text, NULL, surface, &(SDL_Rect){right,pill_y+(Screen.main.list.row_height-text->h)/2});
+		SDL_FreeSurface(text);
+		if (done>=0) {
+			right -= Screen.settings.networks.gap + Screen.group.bar.width;
+			blitBar(surface, right, pill_y + ((pill_menu->h - Screen.group.bar.height) / 2), done, 0, total, selected);
+		}
+
+		int name_x = x + Screen.main.list.ox;
+		int max_width = right - Screen.settings.networks.gap - name_x;
+		SDL_Surface* name = GFX_getText(label, 2, selected ? 2 : 0);
+		SDL_BlitSurface(name, &(SDL_Rect){0,0,max_width,name->h}, surface, &(SDL_Rect){name_x,y+Screen.main.list.oy});
+		SDL_FreeSurface(name);
 	}
 }
 
@@ -2577,6 +3659,7 @@ int main (int argc, char *argv[]) {
 	GFX_ready();
 	Carousel_init();
 	Settings_init();
+	Covers_init();
 	
 	Menu_init();
 	
@@ -2634,6 +3717,13 @@ int main (int argc, char *argv[]) {
 				}
 				else if (settings_selected==kSettingNtp) {
 					Wifi_toggleService("ntp");
+				}
+				else if (settings_selected==kSettingPowerSave) {
+					Wifi_togglePowerSave();
+				}
+				else if (settings_selected==kSettingCovers) {
+					page = kPageCovers;
+					Covers_open();
 				}
 				else if (settings_selected==kSettingNetwork) {
 					page = kPageNetworks;
@@ -2694,6 +3784,30 @@ int main (int argc, char *argv[]) {
 				}
 			}
 		}
+		else if (page==kPageCovers) {
+			if (Input_justPressed(kButtonB)) {
+				page = kPageSettings;
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonUp)) {
+				Covers_move(-1);
+				dirty = 1;
+			}
+			else if (Input_justRepeated(kButtonDown)) {
+				Covers_move(1);
+				dirty = 1;
+			}
+			else if (covers_selected==0 && (Input_justRepeated(kButtonLeft) || Input_justRepeated(kButtonRight))) {
+				Covers_setRegion(Input_justRepeated(kButtonLeft) ? -1 : 1);
+				dirty = 1;
+			}
+			else if (covers_selected>0 && Input_justPressed(kButtonA)) {
+				int target = covers_selected - 2; // -1 for all
+				if (Covers_isLoadingTarget(target)) Covers_stop();
+				else if (Covers_getMissing(target)) Covers_load(target);
+				dirty = 1;
+			}
+		}
 		else if (page==kPagePassword) {
 			char* keys = key_layers[key_layer][key_row];
 			int len = strlen(keys);
@@ -2751,6 +3865,7 @@ int main (int argc, char *argv[]) {
 				page = kPageSettings;
 				settings_selected = 0;
 				settings_start = 0;
+				Covers_rescan();
 				dirty = 1;
 			}
 			
@@ -2811,6 +3926,7 @@ int main (int argc, char *argv[]) {
 		prior_frame_start = frame_start;
 		if (Carousel_turn(dt)) dirty = 1;
 		if (page==kPageGames && !launch_start && Carousel_load()) dirty = 1;
+		if (Covers_update() && (page==kPageSettings || page==kPageCovers)) dirty = 1;
 
 		unsigned long now = SDL_GetTicks();
 		if (Input_anyPressed()) cancel_start = now;
@@ -2940,6 +4056,9 @@ int main (int argc, char *argv[]) {
 			else if (page==kPagePassword) {
 				Password_blit(screen, group_width);
 			}
+			else if (page==kPageCovers) {
+				Covers_blit(screen, group_width);
+			}
 			else {
 				char* name = stack->count>1 ? top->name : "Systems";
 				trimSortingMeta(&name);
@@ -2958,10 +4077,10 @@ int main (int argc, char *argv[]) {
 			}
 
 			if (page==kPageSettings) {
-				if (settings_selected==kSettingWifi || settings_selected==kSettingFtp || settings_selected==kSettingNtp || settings_selected==kSettingPowerButton) {
+				if (settings_selected==kSettingWifi || settings_selected==kSettingFtp || settings_selected==kSettingNtp || settings_selected==kSettingPowerSave || settings_selected==kSettingPowerButton) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","CHANGE", NULL }, 1);
 				}
-				else if (settings_selected==kSettingNetwork) {
+				else if (settings_selected==kSettingNetwork || settings_selected==kSettingCovers) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
 				}
 				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume) {
@@ -2981,6 +4100,21 @@ int main (int argc, char *argv[]) {
 			}
 			else if (page==kPagePassword) {
 				GFX_blitButtonGroup(screen, (char*[]){ "B",password[0] ? "DELETE" : "BACK", "START","OK", NULL }, 1);
+			}
+			else if (page==kPageCovers) {
+				int target = covers_selected - 2; // -1 for all
+				if (covers_selected==0) {
+					GFX_blitButtonGroup(screen, (char*[]){ "LEFT/RIGHT","CHANGE", NULL }, 1); // no room for B next to POWER OFF
+				}
+				else if (Covers_isLoadingTarget(target)) {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","STOP", NULL }, 1);
+				}
+				else if (Covers_getMissing(target)) {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","LOAD", NULL }, 1);
+				}
+				else {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
+				}
 			}
 			else if (total==0) {
 				if (stack->count>2) {
@@ -3012,6 +4146,7 @@ int main (int argc, char *argv[]) {
 	SDL_FillRect(screen, NULL, 0);
 	SDL_Flip(screen);
 
+	Covers_quit();
 	Menu_quit();
 	Settings_quit();
 	Carousel_quit();

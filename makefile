@@ -34,6 +34,7 @@ lib:
 	cd ./src/libmmenu && make
 	cd ./third-party/latency_reduction && make
 	cd ./third-party/libmamedb && make
+	cd ./third-party/mbedtls && make -j
 
 deps:
 	cd ./third-party/minizip && make miniunz
@@ -49,6 +50,7 @@ core: lib
 	cd ./src/confirm && make
 	cd ./src/say && make
 	cd ./src/blank && make
+	cd ./src/powersave && make
 
 emu:
 	cd ./third-party/picoarch && make platform=miyoomini -j
@@ -74,6 +76,7 @@ payload:
 	cp ./src/confirm/confirm ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/.system/bin/
 	cp ./src/blank/blank ./build/PAYLOAD/.system/bin/
+	cp ./src/powersave/powersave ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/miyoo354/app/
 	cp ./src/blank/blank ./build/PAYLOAD/miyoo354/app/
 	cp ./third-party/minizip/miniunz ./build/PAYLOAD/miyoo354/app/
@@ -120,8 +123,10 @@ clean:
 	cd ./src/confirm && make clean
 	cd ./src/say && make clean
 	cd ./src/blank && make clean
+	cd ./src/powersave && make clean
 	cd ./third-party/minizip && make clean
 	cd ./third-party/libmamedb && make clean
+	cd ./third-party/mbedtls && make clean
 	cd ./third-party/latency_reduction && make clean
 	cd ./third-party/picoarch && make platform=miyoomini clean-all
 

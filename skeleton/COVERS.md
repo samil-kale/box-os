@@ -2,6 +2,13 @@
 
 How to download and prepare cover images for your ROM collection.
 
+## Loading covers on the device
+With WiFi on, **Settings › Covers** loads the missing covers of one system or of all systems from libretro-thumbnails. They are already resized to the sizes in step 5 below and saved to the `imgs` folders.
+- Choose the region first. It decides which box is used when a game has several.
+- FBA loads only the Neo Geo boxes. Other arcade games count as not found.
+- A game without a match keeps its title on the box and counts as not found. For these games, follow the steps below.
+- WiFi power save (**Settings › Power save**) is off while covers load and returns to its setting afterwards.
+
 ## Folder layout
 - Put each image in an `imgs` folder inside the system folder: `Roms/<System>/imgs/<rom name>.png`.
 - The image name must match the ROM file name exactly, only with `.png` instead of the ROM extension. Example: `Roms/Neo Geo/mslug.zip` → `Roms/Neo Geo/imgs/mslug.png`.
