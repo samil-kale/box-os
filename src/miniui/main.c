@@ -3792,6 +3792,9 @@ int main (int argc, char *argv[]) {
 				else if (settings_selected==kSettingPowerButton) {
 					SetPowerButton(!GetPowerButton());
 				}
+				else if (settings_selected==kSettingAutoSleep) {
+					SetAutoSleep((GetAutoSleep() + 1) % kAutoSleepCount);
+				}
 				dirty = 1;
 			}
 			else if (Input_justRepeated(kButtonLeft) || Input_justRepeated(kButtonRight)) {
@@ -3806,9 +3809,6 @@ int main (int argc, char *argv[]) {
 						SetVolume(value);
 						SetMute(value==0); // like keymon
 					}
-				}
-				else if (settings_selected==kSettingAutoSleep) {
-					SetAutoSleep((GetAutoSleep() + kAutoSleepCount + step) % kAutoSleepCount);
 				}
 				dirty = 1;
 			}
@@ -4137,13 +4137,13 @@ int main (int argc, char *argv[]) {
 			}
 
 			if (page==kPageSettings) {
-				if (settings_selected==kSettingWifi || settings_selected==kSettingFtp || settings_selected==kSettingNtp || settings_selected==kSettingPowerSave || settings_selected==kSettingPowerButton) {
+				if (settings_selected==kSettingWifi || settings_selected==kSettingFtp || settings_selected==kSettingNtp || settings_selected==kSettingPowerSave || settings_selected==kSettingPowerButton || settings_selected==kSettingAutoSleep) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","CHANGE", NULL }, 1);
 				}
 				else if (settings_selected==kSettingNetwork || (settings_selected==kSettingScraper && isWifiOn())) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
 				}
-				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume || settings_selected==kSettingAutoSleep) {
+				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume) {
 					GFX_blitButtonGroup(screen, (char*[]){ "LEFT/RIGHT","CHANGE", NULL }, 1); // no room for B next to POWER OFF
 				}
 				else {
