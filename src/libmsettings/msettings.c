@@ -39,6 +39,7 @@ static char SettingsPath[256];
 static int shm_fd = -1;
 static int is_host = 0;
 static int shm_size = sizeof(Settings);
+static int save_deferred = 0; // 1: the setters leave the card to SaveSettings()
 
 void InitSettings(void) {
 	snprintf(SettingsPath, sizeof(SettingsPath), "%s/msettings.bin", getenv("USERDATA_PATH"));
@@ -80,7 +81,10 @@ void QuitSettings(void) {
 	munmap(settings, shm_size);
 	if (is_host) shm_unlink(SHM_KEY);
 }
-static inline void SaveSettings(void) {
+void SetSaveDeferred(int deferred) {
+	save_deferred = deferred;
+}
+void SaveSettings(void) {
 	// skip the write when the file already holds these settings, eg. InitSettings() applying them again
 	Settings saved;
 	int fd = open(SettingsPath, O_RDONLY);
@@ -108,7 +112,7 @@ void SetBrightness(int value) {
 		SetRawBrightness(3+(value*2));
 	}
 	settings->brightness = value;
-	SaveSettings();
+	if (!save_deferred) SaveSettings();
 }
 
 int GetVolume(void) { // 0-20
@@ -118,7 +122,7 @@ void SetVolume(int value) {
 	int raw = -60 + value * 3;
 	SetRawVolume(raw);
 	settings->speaker = value;
-	SaveSettings();
+	if (!save_deferred) SaveSettings();
 }
 
 int GetPowerButton(void) { // 0:sleep,1:power off
@@ -126,7 +130,7 @@ int GetPowerButton(void) { // 0:sleep,1:power off
 }
 void SetPowerButton(int value) {
 	settings->power_button = value;
-	SaveSettings();
+	if (!save_deferred) SaveSettings();
 }
 
 void SetRawBrightness(int val) {
