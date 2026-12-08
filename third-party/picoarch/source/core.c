@@ -325,8 +325,18 @@ static void set_directories(const char *core_name, const char *tag_name) {
 	
 	// TODO: should missing HOME be a fatal error?
 	if (home != NULL) {
-		snprintf(config_dir, MAX_PATH, "%s/.picoarch-%s-%s/", home, core_name, tag_name);
-		mkdir(config_dir, 0755);
+		char dir[MAX_PATH];
+		char old_dir[MAX_PATH]; // before, its states and settings move over once
+		snprintf(dir, MAX_PATH, "%s/.picoarch", home);
+		mkdir(dir, 0755);
+		snprintf(dir, MAX_PATH, "%s/.picoarch/%s", home, tag_name);
+		mkdir(dir, 0755);
+		snprintf(dir, MAX_PATH, "%s/.picoarch/%s/%s", home, tag_name, core_name);
+		snprintf(old_dir, MAX_PATH, "%s/.picoarch-%s-%s", home, core_name, tag_name);
+		if (access(dir, F_OK) != 0 && access(old_dir, F_OK) == 0 && rename(old_dir, dir))
+			PA_ERROR("Error moving %s to %s: %s\n", old_dir, dir, strerror(errno));
+		mkdir(dir, 0755);
+		snprintf(config_dir, MAX_PATH, "%s/.picoarch/%s/%s/", home, tag_name, core_name);
 	}
 
 	snprintf(cheats_dir, MAX_PATH, "%s/Cheats/%s/", sdcard_path, tag_name);
