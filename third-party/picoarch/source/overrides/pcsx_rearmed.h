@@ -165,7 +165,8 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.desc = "Disable Pipe Delays",
 	},
 	{
-		.key = "pcsx_rearmed_show_input_settings",
+		.key = "pcsx_rearmed_show_input_settings", // the input options it hides are blocked below, but vibration
+		.default_value = "enabled",
 		.blocked = true
 	},
 	{
@@ -179,6 +180,50 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 	},
 	{
 		.key = "pcsx_rearmed_multitap",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_analog_axis_modifier",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_negcon_deadzone",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_negcon_response",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_crosshair1",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_crosshair2",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_konamigunadjustx",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_konamigunadjusty",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_gunconadjustx",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_gunconadjusty",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_gunconadjustratiox",
+		.blocked = true
+	},
+	{
+		.key = "pcsx_rearmed_gunconadjustratioy",
 		.blocked = true
 	},
 	// {
