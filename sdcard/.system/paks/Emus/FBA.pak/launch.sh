@@ -17,6 +17,7 @@ if [ $(stat -c%s "$ROM") -gt 50000000 ] ; then
 	needs-swap
 	blank
 	say "Large ROM detected!"$'\n'"Loading with swap-file. Please wait."
+	export SDL_FBCON_DONT_CLEAR=1 # the message stays until the game draws its first frame
 fi
 
 picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" NONE FULL > "$LOGS_PATH/$EMU_TAG.txt" 2>&1

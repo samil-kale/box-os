@@ -595,8 +595,10 @@ static int FB_VideoInit(_THIS, SDL_PixelFormat *vformat)
 		return(-1);
 	}
 
-	/* Clear the mapped area */
-	memset(mapped_mem, 0, mapped_memlen);
+	/* Clear the mapped area, unless what is on screen should stay until the first flip */
+	if ( !SDL_getenv("SDL_FBCON_DONT_CLEAR") ) {
+		memset(mapped_mem, 0, mapped_memlen);
+	}
 
 	/* Determine the current screen depth */
 	if ( ioctl(console_fd, FBIOGET_VSCREENINFO, &vinfo) < 0 ) {

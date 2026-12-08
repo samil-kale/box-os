@@ -423,7 +423,8 @@ static void	GFX_Init(void) {
 		// map fb memory
 		fb_addr = mmap(0, finfo.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd_fb, 0);
 		
-		GFX_ClearFrameBuffer();
+		// keep the initial frame until the first flip, which blits a whole page
+		if (!getenv("SDL_FBCON_DONT_CLEAR")) GFX_ClearFrameBuffer();
 
 		stDst.phyAddr = finfo.smem_start;
 		stDst.eColorFmt = E_MI_GFX_FMT_ARGB8888;
@@ -1290,7 +1291,9 @@ static SDL_Surface * _SDL_SetVideoMode (int width, int height, int bpp, Uint32 f
 		video->offset_y = 0;
 		mode->offset = 0;
 		SDL_SetClipRect(mode, NULL);
-		SDL_ClearSurface(mode);
+		if ( !SDL_getenv("SDL_FBCON_DONT_CLEAR") ) {
+			SDL_ClearSurface(mode);
+		}
 
 		/* Now adjust the offsets to match the desired mode */
 		video->offset_x = (mode->w-width)/2;

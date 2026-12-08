@@ -16,6 +16,8 @@ Build with the CI's image, `ghcr.io/anzz1/miyoomini-toolchain`, in WSL: Docker o
 
 Don't build in the Windows checkout: `core.autocrlf=true` gives the shell scripts CRLF, so the build fails with `./make.sh: not found` and leaves gitignored `.o`/`.so` files in `src/` and `vendor/`, which have to be deleted. Build a fresh LF clone instead. It holds only committed changes, so commit first.
 
+Debian's git can't clone the repository: git 2.48+ sets `extensions.relativeworktrees` in `.git/config` when a worktree is added with relative paths, and keeps it after the worktree is removed, but Debian's 2.47 refuses a repository with an extension it doesn't know. So the script has Windows' git, which WSL runs as `git.exe`, pack `HEAD` into a bundle and clones that.
+
 Name the build with a word instead of the day's number, one not yet in `releases/`, e.g. `cyclone`. Run this script in WSL from the repository root, e.g. `wsl -d Debian -- sh /mnt/c/.../build.sh`:
 
 ```sh
@@ -27,7 +29,10 @@ DOT=cyclone                # the word that names this test build
 # the container writes as root, so remove an old build from a container
 [ -d "$BUILD" ] && docker run --rm -v "$HOME":/host-home "$IMAGE" rm -rf /host-home/box-os-build
 
-git -c safe.directory='*' -c core.autocrlf=false clone -q "$SRC" "$BUILD"
+# Debian's git can't read the repository, Windows' git packs HEAD into a bundle to clone
+git.exe -C "$(wslpath -w "$SRC")" bundle create .git/box-os.bundle HEAD
+git -c core.autocrlf=false clone -q "$SRC/.git/box-os.bundle" "$BUILD"
+rm -f "$SRC/.git/box-os.bundle"
 
 docker run --rm -v "$BUILD":/root/workspace/box-os "$IMAGE" /bin/bash -c \
 	"source /root/.bashrc && cd /root/workspace/box-os && make RELEASE_DOT=$DOT"
