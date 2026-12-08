@@ -558,9 +558,14 @@ static bool pa_environment(unsigned cmd, void *data) {
 }
 
 static void pa_video_refresh(const void *data, unsigned width, unsigned height, size_t pitch) {
+	static int shown = 0; // test build: the first frame is logged with its time
 	if (data && !should_quit) {
 		pa_track_render();
 		plat_video_process(data, width, height, pitch);
+		if (!shown) {
+			shown = 1;
+			pa_log_start("first frame");
+		}
 	}
 }
 
