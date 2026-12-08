@@ -7,6 +7,9 @@
 #include <string.h>
 #include <fcntl.h>
 #include <dirent.h>
+#include <errno.h>
+#include <poll.h>
+#include <time.h>
 #include <linux/input.h>
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
@@ -26,6 +29,8 @@
 
 #define VOLMAX		20
 #define BRIMAX		10
+
+#define SAVE_DELAY	500 // ms after the last volume or brightness step, the settings are written to the card once
 
 //	for ev.value
 #define RELEASED	0
@@ -186,7 +191,17 @@ void checkAXP() {
 		eased_charge -= 1;
 	}
 
-	putInt("/tmp/battery", eased_charge);
+	static int written_charge = -1;
+	if (eased_charge!=written_charge) {
+		putInt("/tmp/battery", eased_charge);
+		written_charge = eased_charge;
+	}
+}
+
+static uint64_t getMilliseconds(void) {
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 static void* runAXP(void *arg) {
@@ -203,6 +218,7 @@ int main (int argc, char *argv[]) {
 
 	// Set Initial Volume / Brightness
 	InitSettings();
+	SetSaveDeferred(1); // a held key steps many times, the card is written once it rests
 
 	input_fd = open("/dev/input/event0", O_RDONLY);
 	if (input_fd < 0) ERROR("Failed to open /dev/input/event0");
@@ -212,9 +228,28 @@ int main (int argc, char *argv[]) {
 	register uint32_t menu_pressed = 0;
 	register uint32_t power_pressed = 0;
 	uint32_t repeat_vol = 0;
-	while( read(input_fd, &ev, sizeof(ev)) == sizeof(ev) ) {
+	uint64_t save_at = 0; // when to write the settings, 0 when they are written
+	struct pollfd input = { .fd = input_fd, .events = POLLIN };
+	while (1) {
+		int timeout = -1;
+		if (save_at) {
+			uint64_t now = getMilliseconds();
+			timeout = save_at>now ? save_at-now : 0;
+		}
+		int ready = poll(&input, 1, timeout);
+		if (ready<0 && errno==EINTR) continue;
+		if (ready<0) break;
+		if (ready==0) { // the keys rested
+			SaveSettings();
+			save_at = 0;
+			continue;
+		}
+		if (read(input_fd, &ev, sizeof(ev)) != sizeof(ev)) break;
+
 		val = ev.value;
 		if (( ev.type != EV_KEY ) || ( val > REPEAT )) continue;
+		int volume = GetVolume();
+		int brightness = GetBrightness();
 		switch (ev.code) {
 		case BUTTON_MENU:
 			if ( val != REPEAT ) menu_pressed = val;
@@ -263,9 +298,11 @@ int main (int argc, char *argv[]) {
 		default:
 			break;
 		}
+		if (GetVolume()!=volume || GetBrightness()!=brightness) save_at = getMilliseconds() + SAVE_DELAY;
 
 		if (menu_pressed && power_pressed) {
 			menu_pressed = power_pressed = 0;
+			if (save_at) SaveSettings();
 			while(1) {
 				execlp("shutdown", "shutdown", NULL);
 				pause(); // we will never reach here when execlp is successful

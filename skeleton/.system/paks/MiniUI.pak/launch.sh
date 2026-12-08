@@ -82,7 +82,7 @@ fi
 cd $(dirname "$0")
 
 EXEC_PATH=/tmp/miniui_exec
-touch "$EXEC_PATH"  && sync
+touch "$EXEC_PATH" # /tmp is in RAM, nothing to sync
 
 # Battery level debug info
 # ls /customer/app > "$USERDATA_PATH/.miniui/app_contents.txt"

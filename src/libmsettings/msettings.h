@@ -4,6 +4,9 @@
 void InitSettings(void);
 void QuitSettings(void);
 
+void SaveSettings(void); // writes them to the card, unless it holds them already
+void SetSaveDeferred(int deferred); // 1: the setters leave the card to SaveSettings()
+
 int GetBrightness(void);
 int GetVolume(void);
 

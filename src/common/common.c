@@ -292,3 +292,19 @@ void putInt(char* path, int value) {
 	snprintf(buffer, sizeof(buffer), "%d", value);
 	putFile(path, buffer);
 }
+void putFileAtomic(char* path, char* contents) { // for files on the card: a power cut leaves the old file or the new one, never an empty one
+	char tmp_path[256];
+	snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
+	int fd = open(tmp_path, O_CREAT|O_WRONLY|O_TRUNC, 0644);
+	if (fd<0) return;
+	size_t size = strlen(contents);
+	int written = write(fd, contents, size)==(ssize_t)size && fsync(fd)==0;
+	close(fd);
+	if (written) rename(tmp_path, path);
+	else unlink(tmp_path);
+}
+void putIntAtomic(char* path, int value) {
+	char buffer[8];
+	snprintf(buffer, sizeof(buffer), "%d", value);
+	putFileAtomic(path, buffer);
+}
