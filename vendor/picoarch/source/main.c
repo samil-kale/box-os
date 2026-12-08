@@ -483,18 +483,6 @@ void pa_log(enum retro_log_level level, const char *fmt, ...) {
 	fflush(stdout);
 }
 
-// test build: a step of the start with the time of /proc/uptime, like the steps FBA.pak logs to $LOGS_PATH/FBA-start.txt
-void pa_log_start(const char *step) {
-	char uptime[32] = "?";
-	FILE *file = fopen("/proc/uptime", "r");
-	if (file) {
-		if (fscanf(file, "%31s", uptime) != 1)
-			strcpy(uptime, "?");
-		fclose(file);
-	}
-	PA_INFO("start %s %s\n", uptime, step);
-}
-
 static void show_startup_message(void) {
 	const struct core_override *override = get_overrides();
 	if (override && override->startup_msg) {
@@ -610,8 +598,6 @@ int main(int argc, char **argv) {
 		}
 	}
 
-	pa_log_start("main");
-
 	if (plat_init()) {
 		quit(-1);
 	}
@@ -663,11 +649,9 @@ int main(int argc, char **argv) {
 	load_config();
 	core_load();
 
-	pa_log_start("core_load_content");
 	if (core_load_content(content)) {
 		quit(-1);
 	}
-	pa_log_start("core_load_content done");
 
 	load_config_keys();
 

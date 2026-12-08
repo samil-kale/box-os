@@ -74,11 +74,6 @@ else
 	killall telnetd > /dev/null 2>&1 &
 fi
 
-# test build: zram, checked once
-if [ -f /mnt/SDCARD/.system/paks/ZRAM.pak/boot.sh ]; then
-	LD_PRELOAD= /mnt/SDCARD/.system/paks/ZRAM.pak/boot.sh > /dev/null 2>&1 &
-fi
-
 AUTO_PATH=$USERDATA_PATH/auto.sh
 if [ -f "$AUTO_PATH" ]; then
 	"$AUTO_PATH"
