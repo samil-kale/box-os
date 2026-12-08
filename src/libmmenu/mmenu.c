@@ -473,11 +473,6 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		
 			save_exists = exists(save_path);
 			preview_exists = save_exists && exists(thumb_path);
-			// printf("save_path: %s (%i)\n", save_path, save_exists);
-			// printf("thumb_path: %s (%i)\n", thumb_path, preview_exists);
-			// printf("txt_path: %s (%i)\n", save_path, exists(txt_path));
-			// printf("slot_path: %s (%i)\n", slot_path, exists(slot_path));
-			// printf("slot: %i (%i)\n", slot, (exists(slot_path) && slot == getInt(slot_path)));
 		}
 		
 		if ((Input_justPressed(kButtonB) || Input_justReleased(kButtonMenu)) && !dirty && show_setting == 0) {

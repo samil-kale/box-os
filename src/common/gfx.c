@@ -67,8 +67,6 @@ void GFX_init(void) {
 	hw_volume = GFX_loadImage("hw-volume.png");
 	hw_volume_mute = GFX_loadImage("hw-volume-mute.png");
 	hw_brightness = GFX_loadImage("hw-brightness.png");
-
-	puts("GFX_init"); fflush(stdout);
 }
 void GFX_ready(void) {
 	screen = SDL_GetVideoSurface(); // :cold_sweat:
@@ -88,8 +86,6 @@ TTF_Font* GFX_openFont(int size) {
 }
 
 void GFX_quit(void) {
-	puts("GFX_quit"); fflush(stdout);
-	
 	SDL_FreeSurface(bg_white);
 	SDL_FreeSurface(bg_black);
 	SDL_FreeSurface(bg_dark_gray);

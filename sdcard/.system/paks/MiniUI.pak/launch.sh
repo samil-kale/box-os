@@ -84,10 +84,6 @@ cd $(dirname "$0")
 EXEC_PATH=/tmp/miniui_exec
 touch "$EXEC_PATH" # /tmp is in RAM, nothing to sync
 
-# Battery level debug info
-# ls /customer/app > "$USERDATA_PATH/.miniui/app_contents.txt"
-# /customer/app/axp_test > "$USERDATA_PATH/.miniui/axp_result.txt"
-
 export CPU_PATH=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 while [ -f "$EXEC_PATH" ]; do
 	echo ondemand > "$CPU_PATH"

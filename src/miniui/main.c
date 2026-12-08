@@ -31,10 +31,6 @@
 
 ///////////////////////////////////////
 
-#define dump(msg) puts((msg));fflush(stdout);
-
-///////////////////////////////////////
-
 typedef struct Array {
 	int count;
 	int capacity;
@@ -590,7 +586,6 @@ static int hasRoms(char* dir_name) {
 		}
 		closedir(dh);
 	}
-	// if (!has) printf("No roms for %s!\n", dir_name);
 	return has;
 }
 static Array* getRoot(void) {
@@ -3688,8 +3683,6 @@ static void Password_blit(SDL_Surface* surface, int group_width) {
 int main (int argc, char *argv[]) {
 	if (autoResume()) return 0; // nothing to do
 
-	dump("MiniUI");
-	
 	putenv("SDL_HIDE_BATTERY=1");
 	
 	SDL_Init(SDL_INIT_VIDEO);
