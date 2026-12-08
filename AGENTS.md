@@ -46,11 +46,18 @@ It takes a few minutes and writes about 5000 lines, so run it in the background 
 
 Publish a release only when the user asks for one. CI builds only on a pushed tag `<yyyymmdd>-<n>`, e.g. `20261207-0`, and publishes the tagged commit as the GitHub release `box-os-<yyyymmdd>-<n>` with the zip, named after the tag, not after the day of the build. Pushing a branch builds nothing.
 
-Push `main` first, so the tagged commit is on it. Number the day's releases from 0 (`git ls-remote --tags origin "<yyyymmdd>-*"` lists the ones taken), then push only that tag:
+Every release has a changelog: the message of its annotated tag, which CI puts above the build summary in the release's text. Write it in English for the people who install the system: summarize the commits since the last release tag (`git log $(git describe --tags --abbrev=0 --match '[0-9]*-[0-9]*')..HEAD`) under `### Added`, `### Changed` and `### Fixed`, and leave out empty sections and what users don't notice, such as refactoring, CI and documentation. Before the first release there is no such tag: ask the user where the changelog starts.
+
+Push `main` first, so the tagged commit is on it. Number the day's releases from 0 (`git ls-remote --tags origin "<yyyymmdd>-*"` lists the ones taken), then tag with the changelog as message and push only that tag:
 
 ```sh
-git tag 20261207-0
+git tag -a 20261207-0 --cleanup=whitespace -F - <<'EOF'
+### Fixed
+- ...
+EOF
 git push origin 20261207-0
 ```
 
-Never use `git push --tags`: every date tag that reaches GitHub starts a release. If the build fails, the tag stays without a release: delete it on GitHub and locally (`git push origin :refs/tags/<tag>`, `git tag -d <tag>`), fix the cause and tag again.
+`--cleanup=whitespace` keeps the headings: the default, `strip`, drops every line that starts with `#`. A tag without a message fails CI before the build.
+
+Never use `git push --tags`: every date tag that reaches GitHub starts a release. If the build fails, the tag stays without a release: keep its changelog (`git tag -l --format='%(contents)' <tag>`), delete the tag on GitHub and locally (`git push origin :refs/tags/<tag>`, `git tag -d <tag>`), fix the cause and tag again with the changelog. If only the upload of the zip fails, the release exists without it: delete the release with its tag (`gh release delete <tag> --cleanup-tag --yes`, `git tag -d <tag>`) and tag again the same way.

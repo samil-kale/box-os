@@ -16,6 +16,17 @@ jobs:
     - name: Checkout repository
       id: checkout
       uses: actions/checkout@v7
+    - name: Read changelog
+      id: read_changelog
+      shell: bash
+      run: |
+        # checkout writes the tag as a lightweight one, fetch the annotated tag that carries the changelog
+        git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME" && \
+        test "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = tag && \
+        EOF="$(dd if=/dev/urandom bs=15 count=1 status=none | base64)" && \
+        echo "DOT_CHANGELOG<<$EOF" >> "$GITHUB_ENV" && \
+        git tag -l --format='%(contents)' "$GITHUB_REF_NAME" >> "$GITHUB_ENV" && \
+        echo "$EOF" >> "$GITHUB_ENV"
     - name: Build
       id: make_build
       shell: bash
@@ -44,7 +55,7 @@ jobs:
             tag_name: process.env.DOT_RELEASE_TAG,
             target_commitish: context.sha,
             name: process.env.DOT_RELEASE_NAME,
-            body: process.env.DOT_JOB_SUMMARY
+            body: process.env.DOT_CHANGELOG + '\n' + process.env.DOT_JOB_SUMMARY
           });
           return release.data.id;
     - name: Upload release
