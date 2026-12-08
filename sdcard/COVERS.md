@@ -7,6 +7,7 @@ With WiFi on, **Settings › Scraper** loads the missing covers of one system or
 - Choose the region first. It decides which box is used when a game has several.
 - FBA loads only the Neo Geo boxes. Other arcade games count as not found.
 - A game without a match keeps its title on the box and counts as not found. For these games, follow the steps below.
+- A load first deletes the covers in the `imgs` folders of its systems that no ROM or folder uses any more, e.g. those of deleted ROMs. A cover whose name does not match its ROM is deleted too.
 - WiFi power save (**Settings › Power save**) is off while covers load and returns to its setting afterwards.
 
 ## Folder layout

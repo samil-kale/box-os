@@ -3051,6 +3051,46 @@ static void Covers_addRoms(CoverSystem* sys, char* path, int is_fba, char* last_
 	}
 	EntryArray_free(entries);
 }
+static int Covers_comparePaths(const void* a, const void* b) { // ignores case, as the SD card does
+	return strcasecmp(*(char**)a, *(char**)b);
+}
+static void Covers_removeUnused(char* path) { // the covers in the imgs of a folder and its subfolders that no entry shows, eg. of roms deleted
+	Array* entries = getEntries(path);
+	Array* used = Array_new(); // the covers of the entries
+	Array* dirs = Array_new(); // the folders of the entries, more than one where a system's folders collate
+	for (int i=0; i<entries->count; i++) {
+		Entry* entry = entries->items[i];
+		if (!isLaunchable(entry)) Covers_removeUnused(entry->path);
+		char cover_path[256];
+		getCoverPath(entry, cover_path); // a folder's too, its box shows one
+		Array_push(used, strdup(cover_path));
+		char* dir = strdup(entry->path);
+		*strrchr(dir, '/') = '\0';
+		int known = 0;
+		for (int j=0; j<dirs->count && !known; j++) known = exactMatch(dirs->items[j], dir);
+		if (known) free(dir);
+		else Array_push(dirs, dir);
+	}
+	qsort(used->items, used->count, sizeof(void*), Covers_comparePaths);
+	for (int i=0; i<dirs->count; i++) {
+		char imgs_path[256];
+		snprintf(imgs_path, sizeof(imgs_path), "%s/%s", (char*)dirs->items[i], kCoverDir);
+		DIR* dh = opendir(imgs_path);
+		if (!dh) continue;
+		struct dirent* dp;
+		while ((dp = readdir(dh))) {
+			if (dp->d_type!=DT_REG || !suffixMatch(".png", dp->d_name)) continue;
+			char cover_path[256];
+			snprintf(cover_path, sizeof(cover_path), "%s/%s", imgs_path, dp->d_name);
+			char* key = cover_path;
+			if (!bsearch(&key, used->items, used->count, sizeof(void*), Covers_comparePaths)) unlink(cover_path);
+		}
+		closedir(dh);
+	}
+	StringArray_free(dirs);
+	StringArray_free(used);
+	EntryArray_free(entries);
+}
 static void Covers_scan(void) {
 	for (int i=0; i<covers_system_count; i++) StringArray_free(covers_systems[i].roms);
 	covers_system_count = 0;
@@ -3118,6 +3158,7 @@ static void Covers_start(int target) { // call while none load
 	covers_total = 0;
 	for (int i=0; i<covers_system_count; i++) {
 		CoverSystem* sys = &covers_systems[i];
+		if (target<0 || target==i) Covers_removeUnused(sys->path);
 		if ((target<0 || target==i) && sys->missing) {
 			sys->state = kCoversQueued;
 			sys->total = sys->missing;
