@@ -66,8 +66,6 @@ MiniUI maybe be simple but it's also extensible. See the [Extras readme](#) for 
 
 - Sega Game Gear
 - Sega Master System
-- Pokémon mini
-- TurboGrafx-16
 
 ## Extra Extras
 

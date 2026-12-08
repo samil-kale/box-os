@@ -28,8 +28,8 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 	GIT_SINGLE_BRANCH=--single-branch
 endif
 
-CORES =gambatte gpsp fceumm pcsx_rearmed picodrive pokemini mgba mgba_sgb smsplus-gx beetle-pce-fast mednafen_supafaust
-CORES+= fake-08 prboom beetle-ngp beetle-supergrafx mame2000 fbalpha $(EXTRA_CORES)
+CORES =gambatte gpsp fceumm pcsx_rearmed picodrive mgba mgba_sgb smsplus-gx mednafen_supafaust
+CORES+= fake-08 mame2000 fbalpha $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
 
@@ -41,19 +41,6 @@ fake-08_REVISION = 6279216964e351409201e987653e3d708fd4ad78
 
 mednafen_supafaust_REPO = https://github.com/libretro/supafaust
 mednafen_supafaust_REVISION = 75c658cce454e58ae04ea252f53a31c60d61548e # known good revision
-
-beetle-pce-fast_REPO = https://github.com/libretro/beetle-pce-fast-libretro
-beetle-pce-fast_CORE = mednafen_pce_fast_libretro.so
-beetle-pce-fast_REVISION = c7d3c17ce7aafc71ff58914d2dd0a5be30df11d1 # known good revision
-
-beetle-ngp_REPO = https://github.com/libretro/beetle-ngp-libretro
-beetle-ngp_CORE = mednafen_ngp_libretro.so
-beetle-ngp_REVISION = 65460e3a9ad529f6901caf669abbda11f437ab55 # known good revision
-
-beetle-supergrafx_REPO = https://github.com/libretro/beetle-supergrafx-libretro
-beetle-supergrafx_CORE = mednafen_supergrafx_libretro.so
-# use known good revision before 6-button patches
-beetle-supergrafx_REVISION = f97cec678464dcb34d67493eb5edf8c505f4d10c
 
 fbalpha_REPO = https://github.com/libretro/fbalpha
 fbalpha_MAKEFILE = makefile.libretro
@@ -79,14 +66,6 @@ picodrive_REPO = https://github.com/irixxxx/picodrive
 picodrive_MAKEFILE = Makefile.libretro
 # use known good revision
 picodrive_REVISION = 91a378c503e3ae7fa1966b19b55b18f234b98f60
-
-pokemini_REPO = https://github.com/libretro/PokeMini
-pokemini_MAKEFILE = Makefile.libretro
-pokemini_REVISION = 684e7ea0950f4df48cd1fbf1160e6af3c262c9f0
-
-prboom_REPO = https://github.com/libretro/libretro-prboom
-# use known good revision
-prboom_REVISION = 47a95e921e9f1e5928730b7369d14129769fa475
 
 smsplus-gx_MAKEFILE = Makefile.libretro
 smsplus-gx_CORE = smsplus_libretro.so
