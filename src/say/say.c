@@ -72,7 +72,10 @@ int main(int argc , char* argv[]) {
 	char* tmp;
 	rows[row_count++] = str;
 	while ((tmp=strchr(rows[row_count-1], '\n'))!=NULL) {
-		if (row_count+1>=kTextBoxMaxRows) break;
+		if (row_count>=kTextBoxMaxRows) { // the rows past the last are dropped
+			*tmp = '\0';
+			break;
+		}
 		rows[row_count++] = tmp+1;
 	}
 	

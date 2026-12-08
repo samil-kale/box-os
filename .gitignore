@@ -26,10 +26,6 @@ keymon
 !keymon/
 MiniUI
 !MiniUI/
-show
-!show/
-confirm
-!confirm/
 say
 !say/
 blank

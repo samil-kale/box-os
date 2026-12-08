@@ -46,8 +46,6 @@ core: lib
 	cd ./src/batmon && make
 	cd ./src/keymon && make
 	cd ./src/miniui && make
-	cd ./src/show && make
-	cd ./src/confirm && make
 	cd ./src/say && make
 	cd ./src/blank && make
 	cd ./src/powersave && make
@@ -72,8 +70,6 @@ payload:
 	cp ./src/batmon/batmon ./build/PAYLOAD/.system/bin/
 	cp ./src/keymon/keymon ./build/PAYLOAD/.system/bin/
 	cp ./src/miniui/MiniUI ./build/PAYLOAD/.system/paks/MiniUI.pak/
-	cp ./src/show/show ./build/PAYLOAD/.system/bin/
-	cp ./src/confirm/confirm ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/.system/bin/
 	cp ./src/blank/blank ./build/PAYLOAD/.system/bin/
 	cp ./src/powersave/powersave ./build/PAYLOAD/.system/bin/
@@ -119,8 +115,6 @@ clean:
 	cd ./src/batmon && make clean
 	cd ./src/keymon && make clean
 	cd ./src/miniui && make clean
-	cd ./src/show && make clean
-	cd ./src/confirm && make clean
 	cd ./src/say && make clean
 	cd ./src/blank && make clean
 	cd ./src/powersave && make clean
