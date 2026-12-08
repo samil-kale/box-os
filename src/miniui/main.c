@@ -1226,7 +1226,7 @@ static Shape shapes[] = {
 	{"GB",		230,230,36}, // square, like their covers
 	{"GBC",		230,230,36},
 	{"GBA",		230,230,36},
-	{"FC",		176,240,40},
+	{"FC",		168,240,40},
 	{"MD",		172,240,44},
 	{"SMS",		170,240,44}, // as deep as the Mega Drive's
 	{"GG",		171,240,40},
