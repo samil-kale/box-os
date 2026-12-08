@@ -191,7 +191,11 @@ void checkAXP() {
 		eased_charge -= 1;
 	}
 
-	putInt("/tmp/battery", eased_charge);
+	static int written_charge = -1;
+	if (eased_charge!=written_charge) {
+		putInt("/tmp/battery", eased_charge);
+		written_charge = eased_charge;
+	}
 }
 
 static uint64_t getMilliseconds(void) {
