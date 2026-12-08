@@ -84,11 +84,6 @@ typedef struct Entry {
 	int alpha; // index in parent Directory's alphas Array, which points to the index of an Entry in its entries Array :sweat_smile:
 } Entry;
 
-static int isMameDir(char* path) {
-	char emu_name[256];
-	getEmuName(path, emu_name);
-	return exactMatch(emu_name, "MAME");
-}
 static int isFbaDir(char* path) {
 	char emu_name[256];
 	getEmuName(path, emu_name);
@@ -96,19 +91,6 @@ static int isFbaDir(char* path) {
 }
 
 static void* libmamedb = 0;
-static char* (*_mamedb_en)(char* name) = (void*)-1;
-static char* getMameName(char* display_name) {
-	if (_mamedb_en == (void*)-1) {
-		if (!libmamedb) libmamedb = dlopen("libmamedb.so", RTLD_LAZY);
-		if (libmamedb) _mamedb_en = dlsym(libmamedb, "mamedb_en");
-		else _mamedb_en = 0;
-	}
-	if (_mamedb_en) _mamedb_en(display_name);
-	trimTrailingParens(display_name); // the db names end in regions and versions too
-	char* other = strstr(display_name, " / "); // and add other titles, as the Japanese one
-	if (other) other[0] = '\0';
-	return display_name;
-}
 static char* (*_fbadb_en)(char* name) = (void*)-1;
 static char* getFbaName(char* display_name) {
 	if (_fbadb_en == (void*)-1) {
@@ -126,8 +108,7 @@ static char* getFbaName(char* display_name) {
 static Entry* Entry_new(char* path, int type) {
 	char display_name[256];
 	getDisplayName(path, display_name);
-	if (isMameDir(path)) getMameName(display_name);
-	else if (isFbaDir(path)) getFbaName(display_name);
+	if (isFbaDir(path)) getFbaName(display_name);
 	Entry* self = malloc(sizeof(Entry));
 	self->path = strdup(path);
 	self->name = strdup(display_name);
@@ -1241,7 +1222,6 @@ typedef struct Shape {
 } Shape;
 static Shape shapes[] = {
 	{"FBA",		176,240,44}, // as deep as the Mega Drive's, like Neo Geo boxes
-	{"MAME",	176,240,44},
 	{"GB",		208,230,36},
 	{"GBC",		208,230,36},
 	{"GBA",		208,230,36},

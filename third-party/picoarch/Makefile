@@ -29,7 +29,7 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 endif
 
 CORES =gambatte gpsp fceumm pcsx_rearmed picodrive mgba mgba_sgb smsplus-gx mednafen_supafaust
-CORES+= fake-08 mame2000 fbalpha $(EXTRA_CORES)
+CORES+= fake-08 fbalpha $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
 
@@ -54,9 +54,6 @@ gambatte_REPO = https://github.com/libretro/gambatte-libretro
 gambatte_REVISION = 90701d6e5d68d31ead49f92f222c144c44a2645c # known good revision
 
 gpsp_REVISION = 5819380c2ffb0900219d700a382ee68c464ebb99 # known good revision
-
-mame2000_REPO = https://github.com/libretro/mame2000-libretro
-mame2000_REVISION = 720b8ad4cbd76abd57b9aeced9ba541dc8476f7f # known good revision
 
 pcsx_rearmed_MAKEFILE = Makefile.libretro
 pcsx_rearmed_REPO = https://github.com/anzz1/pcsx_rearmed
