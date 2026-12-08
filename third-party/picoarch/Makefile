@@ -51,7 +51,7 @@ fceumm_MAKEFILE = Makefile.libretro
 fceumm_REVISION = fb919fb6fa881aaa6279b765d480220579e5c606 # known good revision
 
 gambatte_REPO = https://github.com/libretro/gambatte-libretro
-gambatte_REVISION = 90701d6e5d68d31ead49f92f222c144c44a2645c # known good revision
+gambatte_REVISION = b14881d382d251c75dcf465ccc9e0f1e1bb39ca9 # known good revision
 
 gpsp_REVISION = 5819380c2ffb0900219d700a382ee68c464ebb99 # known good revision
 
