@@ -60,4 +60,5 @@ export CPPFLAGS="${CFLAGS}"
  --enable-input-tslib=no\
  --enable-stdio-redirect=no\
  --enable-directx=no\
- --enable-atari-ldg=no
+ --enable-atari-ldg=no\
+ --enable-clock_gettime=yes
