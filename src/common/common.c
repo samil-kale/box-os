@@ -56,7 +56,7 @@ UnionScreen Screen = {
 			.alt_oy			= 15,
 		},
 		.carousel = {
-			.floor_y		= 326,
+			.floor_y		= 338,
 			.lift			= 4,
 			.lid			= 120,
 			.perspective	= 700,
@@ -64,7 +64,7 @@ UnionScreen Screen = {
 			.stage_height	= 240,
 			.gap			= 54,
 			.edge_ox		= 4,
-			.title_y		= 380,
+			.title_y		= 384,
 			.spine_size		= 13,
 			.spine_oy		= 12,
 			.name_ox		= 12,

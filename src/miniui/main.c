@@ -1239,18 +1239,18 @@ typedef struct Shape {
 	int width; // of the box, Carousel_init() scales it to fill the stage
 	int height;
 	int depth; // of the spine, 0 without one
-	float zoom; // that much larger than the stage allows, 0 for as large
+	float zoom; // that much larger or smaller than the stage allows, 0 for as large
 } Shape;
 static Shape shapes[] = {
 	{"FBA",		176,240,44,1.05f}, // as deep as the Mega Drive's, like Neo Geo boxes, and 5% larger, their lid still below the title
-	{"GB",		230,230,36}, // square, like their covers
-	{"GBC",		230,230,36},
-	{"GBA",		230,230,36},
+	{"GB",		230,230,36,0.9f}, // square, like their covers, and 10% smaller, else they look larger than the upright boxes
+	{"GBC",		230,230,36,0.9f},
+	{"GBA",		230,230,36,0.9f},
 	{"FC",		168,240,40},
 	{"MD",		172,240,44},
 	{"SMS",		170,240,44}, // as deep as the Mega Drive's
 	{"GG",		171,240,40},
-	{"PS",		212,212,16}, // square, like their covers
+	{"PS",		212,212,16,0.95f}, // square, like their covers, and 5% smaller, a little less than the Game Boy boxes
 	{"SFC",		240,168,44},
 	{NULL,		180,240,40},
 };
