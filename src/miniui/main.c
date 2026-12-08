@@ -1232,7 +1232,6 @@ static Shape shapes[] = {
 	{"GG",		171,240,40},
 	{"PS",		212,212,16}, // square, like their covers
 	{"SFC",		240,168,44},
-	{"P8",		187,240,40}, // PICO-8 has no boxes, this one is shaped like its cart images
 	{NULL,		180,240,40},
 };
 static Shape* getShape(char* path) { // of the boxes of an entry's system

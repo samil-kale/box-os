@@ -1,5 +1,4 @@
 #include "overrides.h"
-#include "overrides/fake-08.h"
 #include "overrides/fbalpha.h"
 #include "overrides/fceumm.h"
 #include "overrides/gambatte.h"
@@ -10,7 +9,6 @@
 #include "util.h"
 
 static const struct core_override overrides[] = {
-	fake_08_overrides,
 	fbalpha_overrides,
 	fceumm_overrides,
 	gambatte_overrides,

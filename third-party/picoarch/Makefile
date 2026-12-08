@@ -29,16 +29,9 @@ ifeq "$(GIT_VER_GTE2_26)" "1"
 endif
 
 CORES =gambatte gpsp fceumm pcsx_rearmed picodrive mednafen_supafaust
-CORES+= fake-08 fbalpha $(EXTRA_CORES)
+CORES+= fbalpha $(EXTRA_CORES)
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
-
-fake-08_REPO = https://github.com/jtothebell/fake-08
-fake-08_BUILD_PATH = cores/fake-08/platform/libretro
-fake-08_CORE = fake08_libretro_miyoomini.so
-# the next commit breaks savestates, and from 47c48ad on they hold no lua state, so resume
-# shows the saved screen and the cart carries on (unmerged fixes: jtothebell/fake-08#288, #286)
-fake-08_REVISION = 6279216964e351409201e987653e3d708fd4ad78
 
 mednafen_supafaust_REPO = https://github.com/libretro/supafaust
 mednafen_supafaust_REVISION = 642d1d1b6684aa7e306a02a89885f3f5456a5157 # known good revision

@@ -86,7 +86,6 @@ payload:
 	cp ./third-party/picoarch/output/picodrive_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/mednafen_supafaust_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./third-party/picoarch/output/fbalpha_libretro.so ./build/PAYLOAD/.system/cores/
-	cp ./third-party/picoarch/output/fake-08_libretro.so ./build/PAYLOAD/.system/cores/
 
 bundle:
 	cp -L $(LIBC_LIB)/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/

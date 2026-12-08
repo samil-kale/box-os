@@ -61,7 +61,6 @@ Check the [Releases](#) for the latest and if you want more info about features 
 - Sega Game Gear
 - Sony PlayStation
 - Arcade (FB Alpha)
-- PICO-8
 
 ## Extra Extras
 
