@@ -4,6 +4,10 @@
 
 The launcher's mockup is the artifact https://claude.ai/artifact/NZJNUytpjXhq4NH72Cs79a (slug `ae926ad9-7a18-4369-9054-eb7d51386269`, Design canvas type, page `project/Main.dc.html`). It draws the screen as the device does. Keep it in step with the code: every change to what the launcher shows or does goes into it too, ideally into the mockup first and into the code after. To change it, read the page with `read_file` and publish the edited copy with `publish_files` in `patch` mode on the live version.
 
+## Titles
+
+The title in the pill at the top left is always uppercase: the system's name, "Settings" and every page added later, and the game's name in the in-game menu. `blitTitle()` in `src/miniui/main.c` and `ShowMenu()` in `src/libmmenu/mmenu.c` uppercase it, the mockup's title pill too, so draw new titles through them.
+
 ## Test builds
 
 When the user asks for a build, make a test build. It goes to `releases/` and is neither tagged nor published.
