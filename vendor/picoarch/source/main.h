@@ -52,6 +52,7 @@ int remove_config(int is_game);
 
 void handle_emu_action(emu_action action);
 void pa_log(enum retro_log_level level, const char *fmt, ...);
+void pa_trace(const char *fmt, ...);
 void pa_track_render(void);
 int quit(int code);
 

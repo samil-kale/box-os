@@ -1,6 +1,9 @@
 // #include <png.h>
+#include <gnu/libc-version.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "core.h"
@@ -354,6 +357,52 @@ static void autosave(void) {
 	state_slot = last_state_slot;
 }
 
+// test build: the heap is checked at each step of the start, of every frame and of opening the menu, to find where
+// FBA's heap breaks, the steps are logged in the first frames and in the menu, the last one when picoarch aborts
+#define TRACE_FRAMES 60
+static unsigned trace_frame = 0; // the retro_run calls so far
+static char trace_step[256]; // the last step
+
+void pa_trace(const char *fmt, ...) { // checks the heap, then notes the step: after an abort, the heap broke after it
+	va_list args;
+	void *volatile probe; // volatile, so the compiler keeps the malloc
+	int len;
+
+	probe = malloc(1); // with MALLOC_CHECK_, glibc checks the top chunk on each malloc and aborts if it is corrupt
+	free(probe);
+
+	len = snprintf(trace_step, sizeof(trace_step), "trace %u: ", trace_frame);
+	va_start(args, fmt);
+	vsnprintf(trace_step + len, sizeof(trace_step) - len, fmt, args);
+	va_end(args);
+	if (trace_frame <= TRACE_FRAMES)
+		PA_INFO("%s", trace_step);
+}
+
+static void trace_menu(const char *step) { // a step of opening the menu, always logged, with the time
+	pa_trace("menu %s\n", step);
+	PA_INFO("%ums %s", plat_get_ticks_ms(), trace_step);
+}
+
+static void trace_abort(int sig) { // logs the last step, only with write(), which is safe in a signal handler
+	static const char prefix[] = "INFO: aborted after ";
+	write(STDERR_FILENO, prefix, sizeof(prefix) - 1);
+	write(STDERR_FILENO, trace_step, strlen(trace_step));
+}
+
+static void trace_memory(void) { // what is left of the memory and the swap
+	char line[256];
+	FILE *file = fopen("/proc/meminfo", "r");
+	if (!file)
+		return;
+
+	while (fgets(line, sizeof(line), file)) {
+		if (!strncmp(line, "MemAvailable:", 13) || !strncmp(line, "SwapTotal:", 10) || !strncmp(line, "SwapFree:", 9))
+			PA_INFO("memory %s", line);
+	}
+	fclose(file);
+}
+
 void handle_emu_action(emu_action action)
 {
 	static emu_action prev_action = EACTION_NONE;
@@ -366,6 +415,8 @@ void handle_emu_action(emu_action action)
 	case EACTION_MENU:
 	case EACTION_SLEEP:
 	case EACTION_POWER_OFF:
+		trace_memory();
+		trace_menu("sram_write");
 		sram_write();
 		// intentional fallthrough
 	case EACTION_SAVE_STATE:
@@ -384,7 +435,9 @@ void handle_emu_action(emu_action action)
 			
 			ShowMenu_t ShowMenu = (ShowMenu_t)dlsym(mmenu, "ShowMenu");
 			SDL_PauseAudio(1); // no sound in the menu or its sleep, spares the callback and the resampling
+			trace_menu("ShowMenu");
 			MenuReturnStatus status = ShowMenu(content->path, state_allowed() ? save_template_path : NULL, plat_clean_screen(), requested_state, autosave);
+			trace_menu("ShowMenu done");
 			SDL_PauseAudio(0);
 			
 			char disc_path[256];
@@ -598,6 +651,10 @@ int main(int argc, char **argv) {
 		}
 	}
 
+	signal(SIGABRT, trace_abort);
+	pa_trace("glibc %s, MALLOC_CHECK_=%s\n", gnu_get_libc_version(), getenv("MALLOC_CHECK_") ? getenv("MALLOC_CHECK_") : "-");
+	trace_memory();
+
 	if (plat_init()) {
 		quit(-1);
 	}
@@ -635,6 +692,7 @@ int main(int argc, char **argv) {
 
 	core_extract_name(core_path, core_name, sizeof(core_name));
 
+	pa_trace("core_open\n");
 	if (core_open(core_path, tag_name)) {
 		quit(-1);
 	}
@@ -645,17 +703,23 @@ int main(int argc, char **argv) {
 		quit(-1);
 	}
 
+	pa_trace("load_config\n");
 	set_defaults();
 	load_config();
+	pa_trace("core_load\n");
 	core_load();
 
+	pa_trace("core_load_content\n");
 	if (core_load_content(content)) {
 		quit(-1);
 	}
 
+	trace_memory();
+	pa_trace("load_config_keys\n");
 	load_config_keys();
 
 #ifdef MMENU
+	pa_trace("mmenu\n");
 	mmenu = dlopen("libmmenu.so", RTLD_LAZY);
 	if (mmenu) {
 		if (state_allowed()) {
@@ -669,12 +733,16 @@ int main(int argc, char **argv) {
 	}
 #endif
 	show_startup_message();
+	pa_trace("state_resume\n");
 	state_resume();
 
 	do {
 		count_fps();
 		adjust_audio();
+		trace_frame++;
+		pa_trace("retro_run\n");
 		current_core.retro_run();
+		pa_trace("retro_run done\n");
 		limit_fast_forward();
 		// if (!should_quit)
 		// 	plat_video_flip();

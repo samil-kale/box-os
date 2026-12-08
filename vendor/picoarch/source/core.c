@@ -388,6 +388,7 @@ static bool pa_set_rumble_state(unsigned port, enum retro_rumble_effect effect, 
 }
 
 static bool pa_environment(unsigned cmd, void *data) {
+	pa_trace("env %u\n", cmd);
 	switch(cmd) {
 	case RETRO_ENVIRONMENT_GET_OVERSCAN: { /* 2 */
 		bool *out = (bool *)data;
@@ -438,6 +439,7 @@ static bool pa_environment(unsigned cmd, void *data) {
 		struct retro_variable *var = (struct retro_variable *)data;
 		if (var && var->key) {
 			var->value = options_get_value(var->key);
+			pa_trace("env 15 %s=%s\n", var->key, var->value ? var->value : "-");
 		}
 		break;
 	}
@@ -448,12 +450,14 @@ static bool pa_environment(unsigned cmd, void *data) {
 			options_init_variables(vars);
 			load_config();
 		}
+		pa_trace("env 16 done\n");
 		break;
 	}
 	case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: { /* 17 */
 		bool *out = (bool *)data;
 		if (out)
 			*out = options_changed();
+		pa_trace("env 17 changed=%i\n", out ? *out : -1);
 		break;
 	}
 	case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE: { /* 23 */
@@ -494,6 +498,7 @@ static bool pa_environment(unsigned cmd, void *data) {
 			options_init((const struct retro_core_option_definition *)data);
 			load_config();
 		}
+		pa_trace("env 53 done\n");
 		break;
 	}
 	case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: { /* 54 */
@@ -503,6 +508,7 @@ static bool pa_environment(unsigned cmd, void *data) {
 			options_init(options->us);
 			load_config();
 		}
+		pa_trace("env 54 done\n");
 		break;
 	}
 	case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: { /* 55 */
@@ -558,10 +564,12 @@ static bool pa_environment(unsigned cmd, void *data) {
 }
 
 static void pa_video_refresh(const void *data, unsigned width, unsigned height, size_t pitch) {
+	pa_trace("video %ux%u pitch=%u data=%p\n", width, height, (unsigned)pitch, data);
 	if (data && !should_quit) {
 		pa_track_render();
 		plat_video_process(data, width, height, pitch);
 	}
+	pa_trace("video done\n");
 }
 
 static void pa_audio_sample(int16_t left, int16_t right) {
@@ -571,8 +579,10 @@ static void pa_audio_sample(int16_t left, int16_t right) {
 }
 
 static size_t pa_audio_sample_batch(const int16_t *data, size_t frames) {
+	pa_trace("audio %u frames\n", (unsigned)frames);
 	if (!should_quit && enable_audio)
 		plat_sound_write((const struct audio_frame *)data, frames);
+	pa_trace("audio done\n");
 	return frames;
 }
 
@@ -587,6 +597,8 @@ static void pa_input_poll(void) {
 	unsigned int emu_act;
 	int which = EACTION_NONE;
 	
+	pa_trace("input_poll\n");
+
 #ifdef MMENU
 	// a quicksave and power off before the battery runs out, as when the power button is held
 	static unsigned long battery_start = 0;
@@ -648,6 +660,7 @@ static void pa_input_poll(void) {
 	handle_emu_action(which);
 
 	buttons = actions[IN_BINDTYPE_PLAYER12];
+	pa_trace("input_poll done\n");
 }
 
 static int16_t pa_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
