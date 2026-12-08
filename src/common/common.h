@@ -299,6 +299,7 @@ void exitSleep(void);
 
 void disablePoweroff(void);
 int preventAutosleep(void);
+int getAutosleepDelay(void); // in ms, 0:never
 
 int isWifiOn(void);
 int isWifiConnected(void);

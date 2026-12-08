@@ -24,7 +24,8 @@ typedef struct Settings {
 	int unused1;
 	int speaker;
 	int power_button; // 0:sleep,1:power off, not unused1: MinUI kept the headphones volume there
-	int unused[3]; // for future use
+	int auto_sleep; // 0:30 s,1:60 s,2:off, 0 in the files saved before it
+	int unused[2]; // for future use
 } Settings;
 static Settings DefaultSettings = {
 	.version = 1,
@@ -126,6 +127,15 @@ int GetPowerButton(void) { // 0:sleep,1:power off
 }
 void SetPowerButton(int value) {
 	settings->power_button = value;
+	if (!save_deferred) SaveSettings();
+}
+
+int GetAutoSleep(void) { // 0:30 s,1:60 s,2:off
+	int value = settings->auto_sleep;
+	return value>=0 && value<=2 ? value : 0;
+}
+void SetAutoSleep(int value) {
+	settings->auto_sleep = value;
 	if (!save_deferred) SaveSettings();
 }
 

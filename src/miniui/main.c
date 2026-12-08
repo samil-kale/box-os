@@ -3310,9 +3310,12 @@ enum {
 	kSettingBrightness,
 	kSettingVolume,
 	kSettingPowerButton,
+	kSettingAutoSleep,
 	kSettingInfo,
 };
-#define kSettingCount 11
+#define kSettingCount 12
+#define kAutoSleepCount 3
+static char* auto_sleeps[kAutoSleepCount] = {"30 sec", "60 sec", "Off"}; // as GetAutoSleep() counts them
 
 #define kKeyLayerCount 3
 #define kKeyRowCount 4
@@ -3441,7 +3444,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 	int wifi_on = isWifiOn();
 	if (wifi_on) Wifi_updateStatus();
 
-	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Power save", "Scraper", "Brightness", "Volume", "Power button", "Info"};
+	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Power save", "Scraper", "Brightness", "Volume", "Power button", "Auto sleep", "Info"};
 	int rows[kSettingCount];
 	int count = Settings_getRows(rows);
 	for (int j=0; j<Screen.main.list.row_count && settings_start+j<count; j++) {
@@ -3468,6 +3471,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
 			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
 			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
+			case kSettingAutoSleep: value = auto_sleeps[GetAutoSleep()]; break;
 			case kSettingInfo: value = release; break;
 		}
 		if (value && !value[0]) value = NULL;
@@ -3790,6 +3794,9 @@ int main (int argc, char *argv[]) {
 						SetMute(value==0); // like keymon
 					}
 				}
+				else if (settings_selected==kSettingAutoSleep) {
+					SetAutoSleep((GetAutoSleep() + kAutoSleepCount + step) % kAutoSleepCount);
+				}
 				dirty = 1;
 			}
 		}
@@ -3997,10 +4004,10 @@ int main (int argc, char *argv[]) {
 			power_start = now;
 		}
 
-		#define kSleepDelay 30000
-		if (now-cancel_start>=kSleepDelay && preventAutosleep()) cancel_start = now;
+		int sleep_delay = getAutosleepDelay(); // 0:never
+		if (sleep_delay && now-cancel_start>=sleep_delay && preventAutosleep()) cancel_start = now;
 
-		if (now-cancel_start>=kSleepDelay || Input_justReleased(kButtonSleep)) // || Input_justPressed(kButtonMenu))
+		if ((sleep_delay && now-cancel_start>=sleep_delay) || Input_justReleased(kButtonSleep)) // || Input_justPressed(kButtonMenu))
 		{
 			fauxSleep();
 			cancel_start = SDL_GetTicks();
@@ -4123,7 +4130,7 @@ int main (int argc, char *argv[]) {
 				else if (settings_selected==kSettingNetwork || (settings_selected==kSettingScraper && isWifiOn())) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
 				}
-				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume) {
+				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume || settings_selected==kSettingAutoSleep) {
 					GFX_blitButtonGroup(screen, (char*[]){ "LEFT/RIGHT","CHANGE", NULL }, 1); // no room for B next to POWER OFF
 				}
 				else {

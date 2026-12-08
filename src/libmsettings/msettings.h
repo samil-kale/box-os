@@ -20,6 +20,9 @@ void SetVolume(int value); // 0-20
 int GetPowerButton(void);
 void SetPowerButton(int value); // 0:sleep,1:power off
 
+int GetAutoSleep(void);
+void SetAutoSleep(int value); // 0:30 s,1:60 s,2:off
+
 int GetJack(void);
 void SetJack(int value); // 0-1
 

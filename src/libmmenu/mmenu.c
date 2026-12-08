@@ -565,10 +565,10 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 			power_start = now;
 		}
 		
-		#define kSleepDelay 30000
-		if (now-cancel_start>=kSleepDelay && preventAutosleep()) cancel_start = now;
+		int sleep_delay = getAutosleepDelay(); // 0:never
+		if (sleep_delay && now-cancel_start>=sleep_delay && preventAutosleep()) cancel_start = now;
 		
-		if (now-cancel_start>=kSleepDelay || Input_justReleased(kButtonSleep)) // || Input_justPressed(kButtonMenu)) 
+		if ((sleep_delay && now-cancel_start>=sleep_delay) || Input_justReleased(kButtonSleep)) // || Input_justPressed(kButtonMenu)) 
 		{
 			SystemRequest(kRequestSleep, rom_path, autosave);
 			cancel_start = SDL_GetTicks();

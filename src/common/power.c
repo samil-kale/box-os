@@ -181,6 +181,10 @@ static int isFtpClientConnected(void) { // its connection to port 21 stays open 
 int preventAutosleep(void) {
 	return isCharging() || isFtpClientConnected();
 }
+int getAutosleepDelay(void) { // in ms, 0:never
+	static int delays[] = {30000, 60000, 0}; // as GetAutoSleep() counts them
+	return delays[GetAutoSleep()];
+}
 
 void powerOff(void) {
 	if (can_poweroff) {
