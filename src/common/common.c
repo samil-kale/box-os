@@ -19,8 +19,8 @@ UnionScreen Screen = {
 	.height	= 480,
 
 	.font = {
-		.tiny_size		= 13,
-		.pill_size		= 15,
+		.tiny_size		= 14,
+		.pill_size		= 16,
 		.small_size		= 18,
 		.medium_size	= 21,
 		.large_size 	= 24,
@@ -31,14 +31,14 @@ UnionScreen Screen = {
 
 	.group = {
 		.padding		= 14,
-		.size			= 40,
-		.inset			= 14,
-		.button_size	= 26,
-		.button_margin	= 7,
-		.icon_gap		= 13,
+		.size			= 44,
+		.inset			= 15,
+		.button_size	= 28,
+		.button_margin	= 8,
+		.icon_gap		= 14,
 		.bar = {
-			.ox		= 9,
-			.width	= 120,
+			.ox		= 10,
+			.width	= 132,
 			.height	= 6,
 		},
 	},
@@ -92,7 +92,7 @@ UnionScreen Screen = {
 		},
 
 		.title = {
-			.ox = 15,
+			.ox = 16,
 		},
 		.window = {
 			.x		= 14,
@@ -117,6 +117,7 @@ UnionScreen Screen = {
 	.settings = {
 		.list = {
 			.value_x	= 206,
+			.bar_width	= 120,
 		},
 		.networks = {
 			.gap = 15,

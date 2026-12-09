@@ -3355,6 +3355,7 @@ static char release[256];
 
 static SDL_Surface* pill_dark_gray;
 static SDL_Surface* pill_menu;
+static SDL_Surface* pill_menu_dark_gray;
 static SDL_Surface* pill_key;
 static SDL_Surface* pill_key_dark_gray;
 static SDL_Surface* bar_white;
@@ -3370,6 +3371,7 @@ static SDL_Surface* wifi_signal_highlighted[3];
 static void Settings_init(void) {
 	pill_dark_gray = GFX_loadImage("pill-dark-gray.png");
 	pill_menu = GFX_loadImage("pill-menu.png");
+	pill_menu_dark_gray = GFX_loadImage("pill-menu-dark-gray.png");
 	pill_key = GFX_loadImage("pill-key.png");
 	pill_key_dark_gray = GFX_loadImage("pill-key-dark-gray.png");
 	bar_white = GFX_loadImage("bar-white.png");
@@ -3393,6 +3395,7 @@ static void Settings_init(void) {
 static void Settings_quit(void) {
 	SDL_FreeSurface(pill_dark_gray);
 	SDL_FreeSurface(pill_menu);
+	SDL_FreeSurface(pill_menu_dark_gray);
 	SDL_FreeSurface(pill_key);
 	SDL_FreeSurface(pill_key_dark_gray);
 	SDL_FreeSurface(bar_white);
@@ -3424,8 +3427,8 @@ static void blitTitle(SDL_Surface* surface, char* name, int group_width) { // li
 static void blitBar(SDL_Surface* surface, int x, int y, int value, int min_value, int max_value, int selected) {
 	SDL_Surface* track = selected ? bar_gray : bar_dark_gray;
 	SDL_Surface* fill = selected ? bar_dark_gray : bar_white;
-	GFX_blitPillShape(surface, track, selected ? SDL_MapRGB(surface->format, GRAY_TRIAD) : SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, Screen.group.bar.width);
-	int w = Screen.group.bar.width * (value-min_value) / (max_value-min_value);
+	GFX_blitPillShape(surface, track, selected ? SDL_MapRGB(surface->format, GRAY_TRIAD) : SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, Screen.settings.list.bar_width);
+	int w = Screen.settings.list.bar_width * (value-min_value) / (max_value-min_value);
 	if (w>0) GFX_blitPillShape(surface, fill, selected ? SDL_MapRGB(surface->format, DARK_GRAY_TRIAD) : SDL_MapRGB(surface->format, WHITE_TRIAD), x, y, w);
 }
 
@@ -3501,7 +3504,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 
 		if (selected) {
 			int width = (2 * Screen.main.list.ox) + label_text->w;
-			if (bar_value>=0) width = value_x + Screen.group.bar.width + Screen.main.list.ox - x;
+			if (bar_value>=0) width = value_x + Screen.settings.list.bar_width + Screen.main.list.ox - x;
 			else if (value_text) width = value_x + value_width + Screen.main.list.ox - x;
 			GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), x, pill_y, width);
 		}
@@ -3565,7 +3568,7 @@ static void Scraper_blit(SDL_Surface* surface, int group_width) {
 			snprintf(widest, sizeof(widest), "%i/%i", covers_total, covers_total);
 			for (char* c=widest; *c; c++) if (*c!='/') *c = '0';
 			SDL_Surface* room = GFX_getText(widest, 0, 3);
-			right -= (room->w>text->w ? room->w : text->w) + Screen.settings.networks.gap + Screen.group.bar.width;
+			right -= (room->w>text->w ? room->w : text->w) + Screen.settings.networks.gap + Screen.settings.list.bar_width;
 			SDL_FreeSurface(room);
 			blitBar(surface, right, pill_y + ((pill_menu->h - Screen.group.bar.height) / 2), done, 0, total, selected);
 		}
@@ -3658,7 +3661,7 @@ static void Password_blit(SDL_Surface* surface, int group_width) {
 	int x = Screen.main.list.x;
 	int y = Screen.settings.keyboard.input_y;
 	int width = Screen.width - (2 * Screen.main.list.x);
-	GFX_blitPillShape(surface, pill_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, width);
+	GFX_blitPillShape(surface, pill_menu_dark_gray, SDL_MapRGB(surface->format, DARK_GRAY_TRIAD), x, y, width);
 
 	int text_x = x + Screen.main.list.ox;
 	int text_y = y + Screen.settings.keyboard.input_oy;

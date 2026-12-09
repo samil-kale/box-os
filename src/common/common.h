@@ -207,6 +207,7 @@ typedef struct UnionScreen {
 	struct { // settings, wifi networks and the wifi password, below a title like in the in-game menu
 		struct {
 			int value_x; // second column
+			int bar_width; // the bars in the rows, narrower than the group's
 		} list;
 		
 		struct {
