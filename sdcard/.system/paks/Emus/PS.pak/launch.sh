@@ -12,4 +12,14 @@ mkdir -p "$SAVES_PATH/$EMU_TAG"
 HOME="$USERDATA_PATH"
 cd "$HOME"
 echo "$PERF_LEVEL" > "$CPU_PATH"
+
+# test build: a crash writes its core dump to $LOGS_PATH, what the system had set and how picoarch quit go to $LOGS_PATH/$EMU_TAG-core.txt
+CORE_LOG="$LOGS_PATH/$EMU_TAG-core.txt"
+CORE_PATTERN=$(cat /proc/sys/kernel/core_pattern)
+echo "core_pattern: $CORE_PATTERN, ulimit -c: $(ulimit -c)" > "$CORE_LOG"
+ulimit -c unlimited
+echo "$LOGS_PATH/core.%e.%p" > /proc/sys/kernel/core_pattern
+
 picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" SCANLINE > "$LOGS_PATH/$EMU_TAG.txt" 2>&1
+echo "picoarch exit: $?" >> "$CORE_LOG"
+echo "$CORE_PATTERN" > /proc/sys/kernel/core_pattern
