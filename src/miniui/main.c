@@ -241,7 +241,7 @@ static void Directory_index(Directory* self) {
 	}
 }
 
-static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/imgs/<rom name without extension>.png
+static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/Imgs/<rom name without extension>.png, the SD card ignores case
 	char dir_path[256];
 	strcpy(dir_path, entry->path);
 	char* name = strrchr(dir_path, '/');
@@ -2291,7 +2291,7 @@ static void Wifi_poll(void) { // follows joining wifi_target, call after Wifi_up
 // covers, Settings › Covers loads the missing box art from the libretro thumbnails' GitHub repositories over https:
 // one listing of Named_Boxarts per system, a rom matches by its exact name, else by its name without brackets,
 // "The", accents and punctuation, preferring the region chosen; one thread downloads over kept-alive connections
-// while a second one fits each cover into its system's box and saves it to imgs/<rom name>.png
+// while a second one fits each cover into its system's box and saves it to Imgs/<rom name>.png
 // the wifi's power save is off while they load, then back to its setting
 
 #define kCoversListingHost "api.github.com" // 60 listings an hour without an account
@@ -2914,7 +2914,7 @@ static int Covers_save(char* data, int size, char* path, Shape* shape) { // fits
 	char dir_path[256];
 	strcpy(dir_path, path);
 	*strrchr(dir_path, '/') = '\0';
-	mkdir(dir_path, 0755); // imgs, next to the roms
+	mkdir(dir_path, 0755); // Imgs, next to the roms, an imgs of older versions is kept
 	char part_path[264]; // the carousel never reads a cover half written
 	snprintf(part_path, sizeof(part_path), "%s.part", path);
 	int saved = savePng(fitted, part_path) && rename(part_path, path)==0;
@@ -3062,7 +3062,7 @@ static void Covers_addRoms(CoverSystem* sys, char* path, int is_fba, char* last_
 static int Covers_comparePaths(const void* a, const void* b) { // ignores case, as the SD card does
 	return strcasecmp(*(char**)a, *(char**)b);
 }
-static void Covers_removeUnused(char* path) { // the covers in the imgs of a folder and its subfolders that no entry shows, eg. of roms deleted
+static void Covers_removeUnused(char* path) { // the covers in the Imgs of a folder and its subfolders that no entry shows, eg. of roms deleted
 	Array* entries = getEntries(path);
 	Array* used = Array_new(); // the covers of the entries
 	Array* dirs = Array_new(); // the folders of the entries, more than one where a system's folders collate

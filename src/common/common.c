@@ -167,7 +167,7 @@ int exactMatch(char* str1, char* str2) {
 	return !strcmp(str1, str2);
 }
 int hide(char* file_name) {
-	return (file_name[0]=='.' || file_name[0]=='_' || suffixMatch(".sbi", file_name) || exactMatch(kCoverDir, file_name));
+	return (file_name[0]=='.' || file_name[0]=='_' || suffixMatch(".sbi", file_name) || strcasecmp(kCoverDir, file_name)==0); // imgs of older versions too
 }
 
 void trimTrailingParens(char* name) {

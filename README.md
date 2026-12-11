@@ -20,7 +20,7 @@ It keeps the idea of [MiniUI](https://github.com/shauninman/MiniUI): fewer thing
 ## Highlights
 
 - **Games on shelves.** One shelf per system, every game a 3D box with spine, lid and reflection, drawn in software at 60 fps. ← → browse, ↑ ↓ change the shelf, L1 / R1 jump to the previous or next letter.
-- **Box art, loaded for you.** *Settings › Scraper* loads the missing covers of one system or all of them from [libretro-thumbnails](https://github.com/libretro-thumbnails) over WiFi, in the region you pick, and resizes them on the device. Your own covers go into `Roms/<system>/imgs/`, see [COVERS.md](sdcard/COVERS.md).
+- **Box art, loaded for you.** *Settings › Scraper* loads the missing covers of one system or all of them from [libretro-thumbnails](https://github.com/libretro-thumbnails) over WiFi, in the region you pick, and resizes them on the device. Your own covers go into `Roms/<system>/Imgs/`, see [COVERS.md](sdcard/COVERS.md).
 - **One menu in every game.** MENU opens Continue, Save, Load, Advanced and Quit, with eight save slots and a screenshot for each.
 - **Pick up where you left off.** X in the launcher resumes a game from its last save state. Switch off during a game and box-os quicksaves and resumes it on the next start. It also quicksaves and switches off before the battery runs out.
 - **Recently Played** comes first once you have played a game.

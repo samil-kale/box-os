@@ -93,7 +93,7 @@ typedef struct UnionPaths {
 #define kResumeSlotPath "/tmp/mmenu_slot.txt"
 #define kAutoResumePath "/mnt/SDCARD/.userdata/.miniui/auto_resume.txt"
 #define kAutoResumeSlot "9"
-#define kCoverDir "imgs" // cover art next to the roms, hidden in the lists
+#define kCoverDir "Imgs" // cover art next to the roms, hidden in the lists, found in any case
 
 // NOTE: this was a huge, dumb refactor
 typedef struct UnionScreen {
