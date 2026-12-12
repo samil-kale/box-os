@@ -165,6 +165,10 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.desc = "Disable Pipe Delays",
 	},
 	{
+		.key = "pcsx_rearmed_drc_thread", // "auto" compiles on the second core, Colin McRae Rally 2.0 crashes in its recompiled code then (notaz/pcsx_rearmed#422)
+		.default_value = "disabled",
+	},
+	{
 		.key = "pcsx_rearmed_show_input_settings", // the input options it hides are blocked below, but vibration
 		.default_value = "enabled",
 		.blocked = true
