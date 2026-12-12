@@ -18,7 +18,8 @@ CORE_LOG="$LOGS_PATH/$EMU_TAG-core.txt"
 CORE_PATTERN=$(cat /proc/sys/kernel/core_pattern)
 echo "core_pattern: $CORE_PATTERN, ulimit -c: $(ulimit -c)" > "$CORE_LOG"
 ulimit -c unlimited
-echo "$LOGS_PATH/core.%e.%p" > /proc/sys/kernel/core_pattern
+# the kernel leaves a core file on the card empty, FAT can't give it mode 0600, so the dump is piped to cat
+echo "|/bin/sh -c cat>$LOGS_PATH/core.%e.%p" > /proc/sys/kernel/core_pattern
 
 picoarch "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" SCANLINE > "$LOGS_PATH/$EMU_TAG.txt" 2>&1
 echo "picoarch exit: $?" >> "$CORE_LOG"
