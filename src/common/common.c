@@ -151,6 +151,7 @@ UnionPaths Paths = {
 	.recentPath		= "/mnt/SDCARD/.userdata/.miniui/recent.txt",
 	.fauxRecentDir 	= "/mnt/SDCARD/Recently Played",
 	.collectionsDir = "/mnt/SDCARD/Collections",
+	.portsDir		= "/mnt/SDCARD/Roms/PORTS", // Onion's, a shelf of the shortcuts in its Shortcuts folder
 };
 
 ///////////////////////////////////////
@@ -228,6 +229,8 @@ void getEmuName(const char* in_name, char* out_name) {
 		tmp += strlen(Paths.romsDir) + 1;
 		char* tmp2 = strchr(tmp, '/');
 		if (tmp2) tmp2[0] = '\0';
+		memmove(out_name, tmp, strlen(tmp) + 1); // the name of a folder without parenths too, eg. Onion's PORTS
+		tmp = out_name;
 	}
 
 	// finally extract pak name from parenths if present

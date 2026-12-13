@@ -85,6 +85,7 @@ typedef struct UnionPaths {
 	char recentPath[256];
 	char fauxRecentDir[256];
 	char collectionsDir[256];
+	char portsDir[256];
 } UnionPaths;
 
 // TODO: pull paths out of Paths struct, remove unnecessary sprintf calls

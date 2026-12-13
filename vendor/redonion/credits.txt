@@ -1,0 +1,6 @@
+The libraries the native ports of Onion's Ports Collection need beyond their own and the device's, from RedOnion:
+	https://github.com/Amiga500/Onion/tree/3b3b041455dd6a15b159e3e9dbb94b5a758b1fa1/static/build
+
+	.tmp_update/lib/parasyte/	libatomic.so.1 libGLESv2.so libglapi.so.0 libjpeg.so.9 libogg.so.0 libpng16.so.16 libtiff.so.5 libts.so.0 libwebp.so.7 libX11.so.6 libXau.so.6 libXdmcp.so.6 libxcb.so.1
+	.tmp_update/lib/	libcrypto.so.3 libssl.so.3
+	miyoo/lib/	libbz2.so.1.0 libfreetype.so.6 libshmvar.so

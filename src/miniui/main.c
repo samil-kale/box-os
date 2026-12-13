@@ -115,10 +115,23 @@ static char* getFbaName(char* display_name) {
 	return display_name;
 }
 
+static int isPortsDir(char* path) { // Roms/PORTS, the SD card ignores case
+	char emu_name[256];
+	getEmuName(path, emu_name);
+	return strcasecmp(emu_name, "PORTS")==0;
+}
+static void getPortName(char* path, char* display_name) { // a shortcut's, without .port or .notfound, longer than the extensions getDisplayName() removes
+	strcpy(display_name, strrchr(path, '/') + 1);
+	char* tmp = strrchr(display_name, '.');
+	if (tmp) tmp[0] = '\0';
+	trimTrailingParens(display_name);
+}
+
 static Entry* Entry_new(char* path, int type) {
 	char display_name[256];
 	getDisplayName(path, display_name);
 	if (isFbaDir(path)) getFbaName(display_name);
+	else if (isPortsDir(path) && type==kEntryRom) getPortName(path, display_name);
 	Entry* self = malloc(sizeof(Entry));
 	self->path = strdup(path);
 	self->name = strdup(display_name);
@@ -251,13 +264,16 @@ static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/Imgs/<ro
 		char* tmp = strrchr(name, '.');
 		if (tmp) tmp[0] = '\0';
 	}
-	snprintf(cover_path, 256, "%s/%s/%s.png", dir_path, kCoverDir, name);
+	char* dir = dir_path;
+	if (isPortsDir(entry->path) && entry->type==kEntryRom) dir = Paths.portsDir; // Onion's Roms/PORTS/Imgs, for the shortcuts of its category folders too
+	snprintf(cover_path, 256, "%s/%s/%s.png", dir, kCoverDir, name);
 }
 
 static Array* getRoot(void);
 static Array* getRecents(void);
 static Array* getCollection(char* path);
 static Array* getDiscs(char* path);
+static Array* getPorts(void);
 static Array* getEntries(char* path);
 
 static Directory* Directory_new(char* path, int selected) {
@@ -278,6 +294,9 @@ static Directory* Directory_new(char* path, int selected) {
 	}
 	else if (suffixMatch(".m3u", path)) {
 		self->entries = getDiscs(path);
+	}
+	else if (exactMatch(path, Paths.portsDir)) {
+		self->entries = getPorts();
 	}
 	else {
 		self->entries = getEntries(path);
@@ -588,6 +607,14 @@ static int hasRoms(char* dir_name) {
 	}
 	return has;
 }
+static int hasPorts(void) {
+	int has = 0;
+	if (!hasEmu("PORTS")) return has;
+	Array* ports = getPorts();
+	has = ports->count>0;
+	EntryArray_free(ports);
+	return has;
+}
 static Array* getRoot(void) {
 	Array* root = Array_new();
 
@@ -606,6 +633,7 @@ static Array* getRoot(void) {
 		Array* emus = Array_new();
 		while((dp = readdir(dh)) != NULL) {
 			if (hide(dp->d_name)) continue;
+			if (isPortsDir(dp->d_name)) continue; // a shelf after the systems
 			if (hasRoms(dp->d_name)) {
 				strcpy(tmp, dp->d_name);
 				Array_push(emus, Entry_new(full_path, kEntryDir));
@@ -656,6 +684,8 @@ static Array* getRoot(void) {
 		Array_push(root, entries->items[i]);
 	}
 	Array_free(entries); // root now owns entries' entries
+
+	if (hasPorts()) Array_push(root, Entry_new(Paths.portsDir, kEntryDir));
 
 	return root;
 }
@@ -761,6 +791,94 @@ static int getFirstDisc(char* m3u_path, char* disc_path) { // based on getDiscs(
 		fclose(file);
 	}
 	return found;
+}
+
+static void getPortValue(char* line, char* key, char* value) { // the first line key="value" sets it, as Onion's import.sh greps it
+	if (value[0]) return;
+	while (isblank(*line)) line += 1;
+	if (strncmp(line, key, strlen(key))) return;
+	char* start = strchr(line, '"');
+	char* end = strrchr(line, '"');
+	if (!start || end==start) return;
+	start += 1;
+	int length = end - start;
+	if (length>255) length = 255;
+	strncpy(value, start, length);
+	value[length] = '\0';
+}
+static int hasPortFile(char* dir_path, char* file_name, int depth) { // as find <dir> -maxdepth <depth> -type f -iname <file>
+	int has = 0;
+	DIR *dh = opendir(dir_path);
+	if (dh!=NULL) {
+		struct dirent *dp;
+		char full_path[256];
+		while(!has && (dp = readdir(dh)) != NULL) {
+			if (dp->d_type==DT_REG) has = strcasecmp(dp->d_name, file_name)==0;
+			else if (dp->d_type==DT_DIR && depth>1 && !exactMatch(dp->d_name, ".") && !exactMatch(dp->d_name, "..")) {
+				snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, dp->d_name);
+				has = hasPortFile(full_path, file_name, depth-1);
+			}
+		}
+		closedir(dh);
+	}
+	return has;
+}
+static int isPortReady(char* path) { // a shortcut with its data in Roms/PORTS/Games, checked as Onion's import.sh does for .port and .notfound alike
+	char game_dir[256] = "";
+	char rom_dir[256] = "";
+	char data_file[256] = "";
+	char game_file[256] = "";
+	char rom_file[256] = "";
+	FILE* file = fopen(path, "r");
+	if (!file) return 0;
+	char line[256];
+	while (fgets(line,256,file)!=NULL) {
+		if (strstr(line, "launch_retroarch.sh") || strstr(line, "launch_python2.sh")) { // box-os has neither RetroArch nor Python
+			fclose(file);
+			return 0;
+		}
+		getPortValue(line, "GameDir=", game_dir);
+		getPortValue(line, "RomDir=", rom_dir);
+		getPortValue(line, "GameDataFile=", data_file);
+		getPortValue(line, "GameExecutable=", game_file);
+		getPortValue(line, "RomFile=", rom_file);
+	}
+	fclose(file);
+
+	char* dir = game_dir[0] ? game_dir : rom_dir;
+	char* name = data_file[0] ? data_file : game_file[0] ? game_file : rom_file;
+	if (!dir[0] || !name[0]) return 0;
+
+	char dir_path[256];
+	snprintf(dir_path, sizeof(dir_path), "%s/Games/%s", Paths.portsDir, dir); // miyoo64's climbs to App/<game>
+	return hasPortFile(dir_path, name, 2);
+}
+static void addPorts(Array* entries, char* path) { // the shortcuts of a folder and of its category folders
+	DIR *dh = opendir(path);
+	if (dh!=NULL) {
+		struct dirent *dp;
+		char* tmp;
+		char full_path[256];
+		snprintf(full_path, sizeof(full_path), "%s/", path);
+		tmp = full_path + strlen(full_path);
+		while((dp = readdir(dh)) != NULL) {
+			if (hide(dp->d_name)) continue;
+			strcpy(tmp, dp->d_name);
+			if (dp->d_type==DT_DIR) addPorts(entries, full_path);
+			else if ((suffixMatch(".port", dp->d_name) || suffixMatch(".notfound", dp->d_name)) && isPortReady(full_path)) {
+				Array_push(entries, Entry_new(full_path, kEntryRom));
+			}
+		}
+		closedir(dh);
+	}
+}
+static Array* getPorts(void) {
+	Array* entries = Array_new();
+	char path[256];
+	snprintf(path, sizeof(path), "%s/Shortcuts", Paths.portsDir);
+	addPorts(entries, path);
+	EntryArray_sort(entries);
+	return entries;
 }
 
 static void addEntries(Array* entries, char* path) {

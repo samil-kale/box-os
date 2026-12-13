@@ -56,6 +56,14 @@ mkdir -p "$LOGS_PATH"
 mkdir -p "$USERDATA_PATH/.mmenu"
 mkdir -p "$USERDATA_PATH/.miniui"
 
+# miyoo64's zips also bring launchers for MinUI and Allium, box-os starts their games from Roms/PORTS
+for PAK in "$ROMS_PATH"/*/*.pak "$SDCARD_PATH"/Apps/*.pak "$SDCARD_PATH"/Emus/miyoomini/*.pak; do
+	grep -q -e "a launcher (MinUI) that only hands over to App/" -e "a launcher (Allium) that only hands over to App/" -e "MinUI lists Roms/.* only when this emulator pak exists; the game is the .pak there" "$PAK/launch.sh" 2>/dev/null || continue
+	rm -f "$PAK/launch.sh" "$PAK/config.json" "$PAK/icon.png"
+	rmdir "$PAK" "$(dirname "$PAK")" 2> /dev/null
+done
+rmdir "$SDCARD_PATH/Emus/miyoomini" "$SDCARD_PATH/Emus" "$SDCARD_PATH/Apps" 2> /dev/null
+
 # init datetime
 if [ -f "$DATETIME_PATH" ]; then
 	DATETIME=$(cat "$DATETIME_PATH")
