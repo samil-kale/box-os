@@ -248,6 +248,7 @@ static void Directory_index(Directory* self) {
 	}
 }
 
+static void getPortValue(char* line, char* key, char* value);
 static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/Imgs/<rom name without extension>.png, the SD card ignores case
 	char dir_path[256];
 	strcpy(dir_path, entry->path);
@@ -261,6 +262,15 @@ static void getCoverPath(Entry* entry, char* cover_path) { // <rom dir>/Imgs/<ro
 	char* dir = dir_path;
 	if (isPortsDir(entry->path) && entry->type==kEntryRom) dir = Paths.portsDir; // Onion's Roms/PORTS/Imgs, for the shortcuts of its category folders too
 	snprintf(cover_path, 256, "%s/%s/%s.png", dir, kCoverDir, name);
+	if (dir==Paths.portsDir && !exists(cover_path)) { // else a port's is named after its GameDir, as the Collection's two VVVVVV
+		char game_dir[256] = "";
+		FILE* file = fopen(entry->path, "r");
+		if (!file) return;
+		char line[256];
+		while (fgets(line,256,file)!=NULL) getPortValue(line, "GameDir=", game_dir);
+		fclose(file);
+		if (game_dir[0]) snprintf(cover_path, 256, "%s/%s/%s.png", dir, kCoverDir, game_dir);
+	}
 }
 
 static Array* getRoot(void);
