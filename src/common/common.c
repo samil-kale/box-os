@@ -216,7 +216,14 @@ void getDisplayName(const char* in_name, char* out_name) {
 	// remove extension
 	tmp = strrchr(out_name, '.');
 	if (tmp && strlen(tmp)<=4) tmp[0] = '\0'; // 3 letter extension plus dot
-	
+
+	trimTrailingParens(out_name);
+}
+void getPortName(const char* in_name, char* out_name) { // a shortcut's, without .port or .notfound, longer than the extensions getDisplayName() removes
+	const char* name = strrchr(in_name, '/');
+	strcpy(out_name, name ? name+1 : in_name);
+	char* tmp = strrchr(out_name, '.');
+	if (tmp) tmp[0] = '\0';
 	trimTrailingParens(out_name);
 }
 void getEmuName(const char* in_name, char* out_name) {

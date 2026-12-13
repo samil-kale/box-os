@@ -34,6 +34,8 @@ static char config_dir[MAX_PATH];
 static char save_dir[MAX_PATH];
 static char system_dir[MAX_PATH];
 static struct retro_disk_control_ext_callback disk_control_ext;
+static bool support_no_game; // the core runs without a file
+static bool xrgb8888; // the core draws XRGB8888, each frame is converted to RGB565
 
 static uint32_t buttons = 0;
 
@@ -418,9 +420,14 @@ static bool pa_environment(unsigned cmd, void *data) {
 	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: { /* 10 */
 		const enum retro_pixel_format *format = (enum retro_pixel_format *)data;
 
-		if (*format != RETRO_PIXEL_FORMAT_RGB565) {
+		if (*format == RETRO_PIXEL_FORMAT_XRGB8888) {
+			/* converted to 565 frame by frame, for the cores that draw only this, eg. Dinothawr */
+			xrgb8888 = true;
+		} else if (*format != RETRO_PIXEL_FORMAT_RGB565) {
 			/* 565 is only supported format */
 			return false;
+		} else {
+			xrgb8888 = false;
 		}
 		break;
 	}
@@ -454,6 +461,12 @@ static bool pa_environment(unsigned cmd, void *data) {
 		bool *out = (bool *)data;
 		if (out)
 			*out = options_changed();
+		break;
+	}
+	case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: { /* 18 */
+		const bool *in = (const bool *)data;
+		if (in)
+			support_no_game = *in;
 		break;
 	}
 	case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE: { /* 23 */
@@ -557,7 +570,36 @@ static bool pa_environment(unsigned cmd, void *data) {
 	return true;
 }
 
+static const void *xrgb8888_to_rgb565(const void *data, unsigned width, unsigned height, size_t pitch) {
+	static uint16_t *frame = NULL;
+	static size_t frame_size = 0;
+	size_t size = (size_t)width * height;
+
+	if (size > frame_size) {
+		uint16_t *grown = realloc(frame, size * sizeof(uint16_t));
+		if (!grown)
+			return NULL;
+		frame = grown;
+		frame_size = size;
+	}
+
+	for (unsigned y = 0; y < height; y++) {
+		const uint32_t *src = (const uint32_t *)((const uint8_t *)data + y * pitch);
+		uint16_t *dst = frame + y * width;
+		for (unsigned x = 0; x < width; x++) {
+			uint32_t pixel = src[x];
+			dst[x] = ((pixel >> 8) & 0xF800) | ((pixel >> 5) & 0x07E0) | ((pixel >> 3) & 0x001F);
+		}
+	}
+	return frame;
+}
+
 static void pa_video_refresh(const void *data, unsigned width, unsigned height, size_t pitch) {
+	if (data && xrgb8888) {
+		data = xrgb8888_to_rgb565(data, width, height, pitch);
+		pitch = width * sizeof(uint16_t);
+	}
+
 	if (data && !should_quit) {
 		pa_track_render();
 		plat_video_process(data, width, height, pitch);
@@ -756,13 +798,20 @@ int core_load_content(struct content *content) {
 	int ret = -1;
 	char cheats_path[MAX_PATH] = {0};
 
-	if (core_load_game_info(content, &game_info)) {
-		goto finish;
-	}
+	if (!content->file[0]) { /* a core that needs no file, eg. 2048 */
+		if (!support_no_game || !current_core.retro_load_game(NULL)) {
+			PA_ERROR("Couldn't start the core without content\n");
+			goto finish;
+		}
+	} else {
+		if (core_load_game_info(content, &game_info)) {
+			goto finish;
+		}
 
-	if (!current_core.retro_load_game(&game_info)) {
-		PA_ERROR("Couldn't load content: %s\n", game_info.path);
-		goto finish;
+		if (!current_core.retro_load_game(&game_info)) {
+			PA_ERROR("Couldn't load content: %s\n", game_info.path);
+			goto finish;
+		}
 	}
 
 	content_based_name(content, cheats_path, sizeof(cheats_path), cheats_dir, NULL, ".cht");

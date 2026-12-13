@@ -4,3 +4,8 @@ The libraries the native ports of Onion's Ports Collection need beyond their own
 	.tmp_update/lib/parasyte/	libatomic.so.1 libGLESv2.so libglapi.so.0 libjpeg.so.9 libogg.so.0 libpng16.so.16 libtiff.so.5 libts.so.0 libwebp.so.7 libX11.so.6 libXau.so.6 libXdmcp.so.6 libxcb.so.1
 	.tmp_update/lib/	libcrypto.so.3 libssl.so.3
 	miyoo/lib/	libbz2.so.1.0 libfreetype.so.6 libshmvar.so
+
+cpuclock, which clocks the CPU for the ports that ask for it, from RedOnion's source (GPL-3.0):
+	https://github.com/Amiga500/Onion/tree/3b3b041455dd6a15b159e3e9dbb94b5a758b1fa1/src/cpuclock
+	https://github.com/Amiga500/Onion/blob/3b3b041455dd6a15b159e3e9dbb94b5a758b1fa1/src/common/system/device_model.h
+	https://github.com/Amiga500/Onion/blob/3b3b041455dd6a15b159e3e9dbb94b5a758b1fa1/src/common/utils/file.h

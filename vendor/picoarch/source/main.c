@@ -573,9 +573,11 @@ static void get_tag_name(const char* in_path, char* out_tag) {
 	sprintf(roms_path, "%s/Roms/", getenv("SDCARD_PATH"));
 	
 	// extract just the Roms folder name
-	tmp += strlen(roms_path) + 1;
+	tmp += strlen(roms_path);
 	char* tmp2 = strchr(tmp, '/');
 	if (tmp2) tmp2[0] = '\0';
+	memmove(out_tag, tmp, strlen(tmp) + 1); // the name of a folder without parenths too, eg. Onion's PORTS
+	tmp = out_tag;
 
 	// finally extract pak name from parenths if present
 	tmp = strrchr(tmp, '(');
@@ -594,6 +596,7 @@ int main(int argc, char **argv) {
 	if (argc > 1) {
 		if (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help")) {
 			printf("Usage: picoarch libretro_core content [NONE DMG LCD SCANLINE]\n");
+			printf("CONTENT_FILE=file loads file in place of content, which still names the game; empty for a core that needs no file\n");
 			return 0;
 		}
 	}
@@ -644,6 +647,8 @@ int main(int argc, char **argv) {
 		PA_ERROR("Couldn't allocate memory for content path\n");
 		quit(-1);
 	}
+	const char *content_file = getenv("CONTENT_FILE"); // content names the game, a port's shortcut, the core loads this file, or none when it is empty
+	if (content_file) strncpy((char *)content->file, content_file, sizeof(content->file) - 1);
 
 	set_defaults();
 	load_config();

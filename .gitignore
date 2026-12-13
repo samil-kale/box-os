@@ -37,4 +37,7 @@ powersave
 miniunz
 !miniunz/
 
+cpuclock
+!cpuclock/
+
 # NOTE: this eats miyoo/app/keymon, had to add extension then remove it in makefile

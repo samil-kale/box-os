@@ -8,8 +8,15 @@ PAK_PATH=$(dirname "$0")
 ROM="$1"
 PORT_PATH=/tmp/port.sh
 
-# the shortcuts of Onion's Ports Collection call its launch_standalone.sh, a copy calls this pak's
-sed "s|/mnt/SDCARD/Emu/PORTS/launch_standalone.sh|$PAK_PATH/launch_standalone.sh|g" "$ROM" > "$PORT_PATH"
+# as on Onion: swap for the ports that need more than the RAM, cpuclock for those that ask for a clock, and the model they read
+needs-swap
+export PATH="$PAK_PATH/bin:$PATH"
+echo 354 > /tmp/deviceModel
+
+# the shortcuts of Onion's Ports Collection call its launch_standalone.sh and launch_retroarch.sh, a copy calls this pak's
+sed -e "s|/mnt/SDCARD/Emu/PORTS/launch_standalone.sh|$PAK_PATH/launch_standalone.sh|g" \
+	-e "s|/mnt/SDCARD/Emu/PORTS/launch_retroarch.sh|$PAK_PATH/launch_retroarch.sh|g" "$ROM" > "$PORT_PATH"
+export PORT_SHORTCUT="$ROM" # picoarch names a RetroArch port by it, as the launcher does
 
 pgrep audioserver.mod > /dev/null && AUDIOSERVER=1
 cd "$(dirname "$ROM")"

@@ -362,7 +362,8 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	// m3u path may change rom_file
 	snprintf(slot_path, sizeof(slot_path), "%s/%s.txt", mmenu_dir, rom_file);
 	getDisplayName(rom_file, rom_name);
-	
+	if (strcasecmp(emu_name, "PORTS")==0) getPortName(rom_file, rom_name); // a RetroArch port, named by its shortcut as on the shelf
+
 	// cache static elements
 	
 	// NOTE: original screen copying logic

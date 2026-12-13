@@ -63,7 +63,7 @@ static int content_load_zip(struct content *content) {
 	FILE *f = NULL;
 	const char **extensions = core_extensions();
 
-	if (extensions && has_suffix_i(content->path, ".zip")) {
+	if (extensions && has_suffix_i(content->file, ".zip")) {
 		while((ext = extensions[i++])) {
 			if (!strcmp(ext, "zip")) {
 				haszip = true;
@@ -72,7 +72,7 @@ static int content_load_zip(struct content *content) {
 		}
 
 		if (!haszip) {
-			f = fopen(content->path, "r");
+			f = fopen(content->file, "r");
 			if (!f) {
 				goto finish;
 			}
@@ -130,7 +130,7 @@ static int content_patch(const struct content *content, void *data, size_t size,
 	char pattern[MAX_PATH];
 	char patch_path[MAX_PATH];
 	int n = 0;
-	char *path = strdup(content->path);
+	char *path = strdup(content->file);
 	char *dir;
 
 	const void *in = data;
@@ -208,7 +208,7 @@ static int content_patch_file(struct content *content, const char *path) {
 	void *addr;
 	void *out = NULL;
 	size_t out_size = 0;
-	char *content_path = strdup(content->path);
+	char *content_path = strdup(content->file);
 	char *content_name;
 	FILE *outfile = NULL;
 
@@ -309,6 +309,7 @@ struct content *content_init(const char *path) {
 
 	if (content) {
 		strncpy((char *)content->path, path, sizeof(content->path) - 1);
+		strncpy((char *)content->file, path, sizeof(content->file) - 1);
 		content_has_m3u(content);
 	}
 	return content;
@@ -353,14 +354,14 @@ void content_based_name(const struct content *content,
 int content_load_game_info(struct content *content, struct retro_game_info *info, bool needs_fullpath) {
 	const char *path;
 	int ret = -1;
-	PA_INFO("Loading %s\n", content->path);
+	PA_INFO("Loading %s\n", content->file);
 
 	content_load_zip(content);
-	path = content->tmpfile ? content->tmpfile : content->path;
+	path = content->tmpfile ? content->tmpfile : content->file;
 
 	if (needs_fullpath) {
 		content_patch_file(content, path);
-		path = content->tmpfile ? content->tmpfile : content->path;
+		path = content->tmpfile ? content->tmpfile : content->file;
 		info->path = path;
 	} else {
 		void *data = NULL;

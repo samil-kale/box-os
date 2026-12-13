@@ -30,6 +30,8 @@ endif
 
 CORES =gambatte gpsp fceumm pcsx_rearmed picodrive mednafen_supafaust
 CORES+= fbalpha $(EXTRA_CORES)
+# the cores of the RetroArch ports of Onion's Ports Collection, named as its shortcuts name them
+CORES+= 2048 cannonball dinothawr ecwolf gong mrboom nxengine prboom reminiscence tyrquake xrick
 
 # *_BUILD_PATH seems to assume the makefile is present in the root of the repo
 
@@ -57,6 +59,39 @@ picodrive_REPO = https://github.com/irixxxx/picodrive
 picodrive_MAKEFILE = Makefile.libretro
 # use known good revision
 picodrive_REVISION = 91a378c503e3ae7fa1966b19b55b18f234b98f60
+
+2048_REPO = https://github.com/libretro/libretro-2048
+2048_MAKEFILE = Makefile.libretro
+2048_REVISION = 39333f7b13dc4daea7c151d9c38d22b961246343
+
+cannonball_REVISION = 0d83575d920ea4c0a280847a19d7802f673e6a68
+
+dinothawr_REPO = https://github.com/libretro/Dinothawr
+dinothawr_REVISION = 62d3e1ecf85f0feea01cad6809a80303a87e8a28
+
+ecwolf_BUILD_PATH = cores/ecwolf/src/libretro
+ecwolf_REVISION = 0cccd9a85d7ffa33fb695691a8a5db246606518c
+
+gong_MAKEFILE = Makefile.libretro
+gong_REVISION = 69ef0b69dc542af4c1cf2efcc451dd6c378281b6
+
+mrboom_REPO = https://github.com/Javanaise/mrboom-libretro
+mrboom_REVISION = 92d4edc59cfb2ee184c34bc7ebbe97eb3dbbefd2
+
+nxengine_REPO = https://github.com/libretro/nxengine-libretro
+nxengine_REVISION = fd1c0686f8b4c0aea9b5addbc077e3ad7da23bb7
+
+prboom_REPO = https://github.com/libretro/libretro-prboom
+prboom_REVISION = ab781e69a8bdb1e8b086df960b09a786f69850f1
+
+reminiscence_REPO = https://github.com/libretro/REminiscence
+reminiscence_REVISION = e6c0b0039258004f8bc377ddb88c0e931db131ce
+
+tyrquake_REVISION = 956701d7ddddeb57f3ace660482c053c78c07418
+
+xrick_REPO = https://github.com/libretro/xrick-libretro
+xrick_MAKEFILE = Makefile.libretro
+xrick_REVISION = fcfde3623a04b4e986548e06d46630fcd0bd1e18
 
 ifeq ($(platform), miyoomini)
 	OBJS += source/plat_miyoomini.o

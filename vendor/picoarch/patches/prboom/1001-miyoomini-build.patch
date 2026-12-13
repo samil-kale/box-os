@@ -1,0 +1,22 @@
+diff --git a/Makefile b/Makefile
+index 56e3872..cd2b76f 100644
+--- a/Makefile
++++ b/Makefile
+@@ -422,6 +422,17 @@ else ifeq ($(platform), retrofw)
+    fpic := -fPIC
+    SHARED := -shared -Wl,--version-script=libretro/link.T -Wl,-no-undefined
+    CFLAGS += -ffast-math -march=mips32 -mtune=mips32 -mhard-float -fomit-frame-pointer
++# MIYOOMINI
++else ifeq ($(platform), miyoomini)
++   TARGET := $(TARGET_NAME)_libretro.so
++   CC = $(CROSS_COMPILE)gcc
++   CXX = $(CROSS_COMPILE)g++
++   AR = $(CROSS_COMPILE)ar
++   fpic := -fPIC
++   SHARED := -shared -Wl,--version-script=libretro/link.T -Wl,-no-undefined
++   CFLAGS += -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -march=armv7ve -fomit-frame-pointer -ffast-math
++   LIBS += -lrt
++
+ else ifeq ($(platform), miyoo)
+    TARGET := $(TARGET_NAME)_libretro.so
+    CC = /opt/miyoo/usr/bin/arm-linux-gcc

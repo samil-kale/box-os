@@ -1,0 +1,21 @@
+diff --git a/src/libretro/Makefile b/src/libretro/Makefile
+index c8da48a..79952f1 100644
+--- a/src/libretro/Makefile
++++ b/src/libretro/Makefile
+@@ -79,6 +79,16 @@ ifneq (,$(findstring unix,$(platform)))
+    SHARED := -shared -Wl,--version-script=$(CORE_DIR)/link.T -Wl,--no-undefined
+    LIBS := -ldl -lpthread
+    COMMON_CFLAGS += -Dstricmp=strcasecmp -Dstrnicmp=strncasecmp
++else ifeq ($(platform), miyoomini)
++   TARGET := $(TARGET_NAME)_libretro.so
++   CC = $(CROSS_COMPILE)gcc
++   CXX = $(CROSS_COMPILE)g++
++   AR = $(CROSS_COMPILE)ar
++   fpic := -fPIC
++   SHARED := -shared -Wl,--version-script=$(CORE_DIR)/link.T -Wl,--no-undefined
++   COMMON_CFLAGS += -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -march=armv7ve -fomit-frame-pointer -ffast-math
++   LIBS := -ldl -lpthread
++   COMMON_CFLAGS += -Dstricmp=strcasecmp -Dstrnicmp=strncasecmp
+ else ifeq ($(platform), linux-portable)
+    TARGET := $(TARGET_NAME)_libretro.$(EXT)
+    fpic := -fPIC -nostdlib

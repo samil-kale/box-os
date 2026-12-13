@@ -120,12 +120,6 @@ static int isPortsDir(char* path) { // Roms/PORTS, the SD card ignores case
 	getEmuName(path, emu_name);
 	return strcasecmp(emu_name, "PORTS")==0;
 }
-static void getPortName(char* path, char* display_name) { // a shortcut's, without .port or .notfound, longer than the extensions getDisplayName() removes
-	strcpy(display_name, strrchr(path, '/') + 1);
-	char* tmp = strrchr(display_name, '.');
-	if (tmp) tmp[0] = '\0';
-	trimTrailingParens(display_name);
-}
 
 static Entry* Entry_new(char* path, int type) {
 	char display_name[256];
@@ -829,11 +823,12 @@ static int isPortReady(char* path) { // a shortcut with its data in Roms/PORTS/G
 	char data_file[256] = "";
 	char game_file[256] = "";
 	char rom_file[256] = "";
+	char core[256] = "";
 	FILE* file = fopen(path, "r");
 	if (!file) return 0;
 	char line[256];
 	while (fgets(line,256,file)!=NULL) {
-		if (strstr(line, "launch_retroarch.sh") || strstr(line, "launch_python2.sh")) { // box-os has neither RetroArch nor Python
+		if (strstr(line, "launch_python2.sh")) { // box-os has no Python
 			fclose(file);
 			return 0;
 		}
@@ -842,15 +837,18 @@ static int isPortReady(char* path) { // a shortcut with its data in Roms/PORTS/G
 		getPortValue(line, "GameDataFile=", data_file);
 		getPortValue(line, "GameExecutable=", game_file);
 		getPortValue(line, "RomFile=", rom_file);
+		getPortValue(line, "Core=", core);
 	}
 	fclose(file);
 
-	char* dir = game_dir[0] ? game_dir : rom_dir;
-	char* name = data_file[0] ? data_file : game_file[0] ? game_file : rom_file;
-	if (!dir[0] || !name[0]) return 0;
-
 	char dir_path[256];
-	snprintf(dir_path, sizeof(dir_path), "%s/Games/%s", Paths.portsDir, dir); // miyoo64's climbs to App/<game>
+	char* dir = game_dir[0] ? game_dir : rom_dir;
+	if (dir[0]) snprintf(dir_path, sizeof(dir_path), "%s/Games/%s", Paths.portsDir, dir); // miyoo64's climbs to App/<game>
+	else snprintf(dir_path, sizeof(dir_path), "%s/Emus/PORTS.pak/cores", Paths.paksDir); // a RetroArch port without a file, 2048 say, needs only its core
+	char core_file[256] = "";
+	if (core[0]) snprintf(core_file, sizeof(core_file), "%s_libretro.so", core);
+	char* name = data_file[0] ? data_file : game_file[0] ? game_file : rom_file[0] ? rom_file : core_file;
+	if (!name[0]) return 0;
 	return hasPortFile(dir_path, name, 2);
 }
 static void addPorts(Array* entries, char* path) { // the shortcuts of a folder and of its category folders
@@ -3428,6 +3426,7 @@ enum {
 	kPageNetworks,
 	kPagePassword,
 	kPageScraper,
+	kPageMissing, // what the port started last misses
 };
 
 enum {
@@ -3816,6 +3815,27 @@ static void Password_blit(SDL_Surface* surface, int group_width) {
 	}
 }
 
+#define kMissingPortPath "/tmp/MissingPortFile.tmp" // a port's launch script writes it when the port's data is not there, as on Onion
+static char missing_port[512]; // what is missing, the launcher shows it when it starts again
+
+static int Missing_read(void) { // 1 when the port started last found its data missing
+	if (!exists(kMissingPortPath)) return 0;
+	getFile(kMissingPortPath, missing_port, sizeof(missing_port));
+	unlink(kMissingPortPath);
+	trimTrailingNewlines(missing_port);
+	char* tmp;
+	while ((tmp = strstr(missing_port, "\\n"))) { // echo leaves the \n of its text as it is
+		tmp[0] = '\n';
+		memmove(tmp+1, tmp+2, strlen(tmp+2)+1);
+	}
+	return 1;
+}
+static void Missing_blit(SDL_Surface* surface, int group_width) {
+	Entry* entry = top->entries->count>0 ? top->entries->items[top->selected] : NULL; // the port, selected again
+	blitTitle(surface, entry ? entry->name : "Ports", group_width);
+	GFX_blitBodyCopy(surface, missing_port, 0,0,Screen.width,Screen.height);
+}
+
 ///////////////////////////////////////
 
 int main (int argc, char *argv[]) {
@@ -3847,6 +3867,7 @@ int main (int argc, char *argv[]) {
 	int was_charge = getInt("/tmp/battery");
 	unsigned long charge_start = SDL_GetTicks();
 	int page = kPageGames;
+	if (Missing_read()) page = kPageMissing;
 	unsigned long networks_start = 0;
 	unsigned long scan_start = 0;
 	int show_setting = 0; // 1=brightness,2=volume
@@ -3986,6 +4007,12 @@ int main (int argc, char *argv[]) {
 				int target = scraper_selected - 2; // -1 for all
 				if (Covers_isLoadingTarget(target)) Covers_stop();
 				else if (Covers_getMissing(target)) Covers_load(target);
+				dirty = 1;
+			}
+		}
+		else if (page==kPageMissing) {
+			if (Input_justPressed(kButtonB)) {
+				page = kPageGames;
 				dirty = 1;
 			}
 		}
@@ -4240,6 +4267,9 @@ int main (int argc, char *argv[]) {
 			else if (page==kPageScraper) {
 				Scraper_blit(screen, group_width);
 			}
+			else if (page==kPageMissing) {
+				Missing_blit(screen, group_width);
+			}
 			else {
 				char* name = stack->count>1 ? top->name : "Systems";
 				trimSortingMeta(&name);
@@ -4296,6 +4326,9 @@ int main (int argc, char *argv[]) {
 				else {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
 				}
+			}
+			else if (page==kPageMissing) {
+				GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", NULL }, 1);
 			}
 			else if (total==0) {
 				if (stack->count>2) {

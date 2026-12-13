@@ -5,7 +5,8 @@
 #include "main.h"
 
 struct content {
-	const char path[MAX_PATH];
+	const char path[MAX_PATH]; // what box-os names the game by: its ROM, or a port's shortcut
+	const char file[MAX_PATH]; // what the core loads: the ROM, a port's file, or empty for a core that needs none
 	bool hasm3u; 
 	char *tmpfile;
 	void *data;

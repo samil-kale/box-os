@@ -257,6 +257,7 @@ int hide(char* file_name);
 void trimTrailingParens(char* name);
 void trimSortingMeta(char** str); // eg. `001) `
 void getDisplayName(const char* in_name, char* out_name);
+void getPortName(const char* in_name, char* out_name);
 void getEmuName(const char* in_name, char* out_name);
 
 void normalizeNewline(char* line);

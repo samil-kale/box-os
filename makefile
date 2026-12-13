@@ -38,6 +38,7 @@ lib:
 
 deps:
 	cd ./vendor/minizip && make miniunz
+	cd ./vendor/redonion/cpuclock && make
 
 sdl: lib
 	cd ./vendor/SDL-1.2 && MSETTINGS=1 ./make.sh
@@ -66,6 +67,7 @@ payload:
 	cp ./vendor/latency_reduction/as_preload.so ./build/PAYLOAD/.system/lib/
 	cp ./vendor/latency_reduction/audioserver.mod ./build/PAYLOAD/.system/bin/
 	cp ./vendor/redonion/lib/* ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/lib/
+	cp ./vendor/redonion/cpuclock/cpuclock ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/bin/
 	cp ./vendor/SDL-1.2/build/.libs/libSDL-1.2.so.0.11.5 ./build/PAYLOAD/.system/lib/libSDL-1.2.so.0
 	cp ./vendor/libmamedb/libmamedb.so ./build/PAYLOAD/.system/lib/
 	cp ./src/batmon/batmon ./build/PAYLOAD/.system/bin/
@@ -85,6 +87,17 @@ payload:
 	cp ./vendor/picoarch/output/picodrive_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./vendor/picoarch/output/mednafen_supafaust_libretro.so ./build/PAYLOAD/.system/cores/
 	cp ./vendor/picoarch/output/fbalpha_libretro.so ./build/PAYLOAD/.system/cores/
+	cp ./vendor/picoarch/output/2048_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/cannonball_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/dinothawr_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/ecwolf_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/gong_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/mrboom_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/nxengine_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/prboom_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/reminiscence_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/tyrquake_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
+	cp ./vendor/picoarch/output/xrick_libretro.so ./build/PAYLOAD/.system/paks/Emus/PORTS.pak/cores/
 
 bundle:
 	cp -L $(LIBC_LIB)/ld-linux-armhf.so.3 ./build/PAYLOAD/.system/lib/
