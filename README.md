@@ -7,7 +7,7 @@ Your games stand on shelves as boxes. Pick one, play, and box-os gets out of the
 
 <img src="docs/carousel.gif" width="640" alt="The box-os launcher: Mega Drive, Neo Geo and Game Gear games as 3D boxes on their shelves">
 
-[Download](https://github.com/samil-kale/box-os/releases/latest) · [Installation](#installation) · [Systems](#supported-systems) · [Controls](#controls) · [Building](BUILD.md)
+[Download](https://github.com/samil-kale/box-os/releases/latest) · [Installation](#installation) · [Systems](#supported-systems) · [Ports](#ports) · [Controls](#controls) · [Building](BUILD.md)
 
 </div>
 
@@ -21,6 +21,7 @@ It keeps the idea of [MiniUI](https://github.com/shauninman/MiniUI): fewer thing
 
 - **Games on shelves.** One shelf per system, every game a 3D box with spine, lid and reflection, drawn in software at 60 fps. ← → browse, ↑ ↓ change the shelf, L1 / R1 jump to the previous or next letter.
 - **Box art, loaded for you.** *Settings › Scraper* loads the missing covers of one system or all of them from [libretro-thumbnails](https://github.com/libretro-thumbnails) over WiFi, in the region you pick, and resizes them on the device. Your own covers go into `Roms/<system>/Imgs/`, see [COVERS.md](sdcard/COVERS.md).
+- **Ports too.** The ports of Onion's Ports Collection and the N64 games of miyoo64 stand on a shelf of their own, see [Ports](#ports).
 - **One menu in every game.** MENU opens Continue, Save, Load, Advanced and Quit, with eight save slots and a screenshot for each.
 - **Pick up where you left off.** X in the launcher resumes a game from its last save state. Switch off during a game and box-os quicksaves and resumes it on the next start. It also quicksaves and switches off before the battery runs out.
 - **Recently Played** comes first once you have played a game.
@@ -67,6 +68,15 @@ The tag in parentheses picks the emulator, the rest of the name is yours: `Roms/
 
 BIOS files go into `Bios/<tag>`, for example `Bios/PS`. [`Bios/_checksums.md5`](sdcard/Bios/_checksums.md5) lists every file box-os knows and its checksum. Arcade ROMs larger than 50 MB load with a swap file.
 
+## Ports
+
+Ports are games rebuilt to run on the handheld itself instead of in an emulator. box-os starts the ones made for [Onion](https://github.com/OnionUI/Onion) and puts them on a shelf of their own after the systems, each once its files are on the card.
+
+- **[Ports Collection](https://github.com/OnionUI/Ports-Collection):** download a port there, or the whole collection, and extract it to the root of the card. It brings its shortcut, its cover and, for the free games, everything else into `Roms/PORTS`. Ports of commercial games, such as DOOM or Quake, also need the game's own files in `Roms/PORTS/Games/<port>`, which its `_required_files.txt` lists.
+- **[miyoo64](https://github.com/mr-finster/miyoo64):** copy the folders a game's zip has for Onion, `App` and `Roms`, to the root of the card, and put your ROM into `App/<game>/rom.z64` as its README describes.
+
+The collection's RetroArch ports run in picoarch with the same in-game menu as every game, on cores box-os brings: [2048](https://github.com/libretro/libretro-2048), [Cannonball](https://github.com/libretro/cannonball), [Dinothawr](https://github.com/libretro/Dinothawr), [ECWolf](https://github.com/libretro/ecwolf), [Gong](https://github.com/libretro/gong), [Mr. Boom](https://github.com/Javanaise/mrboom-libretro), [NXEngine](https://github.com/libretro/nxengine-libretro), [PrBoom](https://github.com/libretro/libretro-prboom), [REminiscence](https://github.com/libretro/REminiscence), [TyrQuake](https://github.com/libretro/tyrquake) and [xrick](https://github.com/libretro/xrick-libretro). The other ports run on their own, without it. Ports that need Python, such as the PyGame ones, don't show up: box-os has no Python.
+
 ## Installation
 
 1. Format a microSD card as FAT32.
@@ -103,6 +113,7 @@ box-os stands on the work of many people:
 - **[DotUI-X](https://github.com/anzz1/DotUI-X)** by anzz1: the experimental DotUI fork box-os grew out of, with anzz1's miyoomini-toolchain and the Miyoo Mini ports of SDL 1.2 and picoarch.
 - **[picoarch](https://git.crowdedwood.com/picoarch)** by neonloop: the small libretro frontend that runs every game.
 - **[libretro](https://www.libretro.com)** and the authors of every core listed above.
+- **[Onion](https://github.com/OnionUI/Onion)** and its **[Ports Collection](https://github.com/OnionUI/Ports-Collection)**: the ports and their shortcuts. The ports' launch scripts, the libraries the native ports need and cpuclock come from the **[RedOnion](https://github.com/Amiga500/Onion)** fork.
 - **[libretro-thumbnails](https://github.com/libretro-thumbnails)**: the box art the scraper loads.
 - **latency_reduction** by eggs: lower audio latency on the Miyoo Mini.
 - **[Mbed TLS](https://github.com/Mbed-TLS/mbedtls)** for the scraper's HTTPS and **[MiniZip](http://www.winimage.com/zLibDll/minizip.html)** for the installer.
