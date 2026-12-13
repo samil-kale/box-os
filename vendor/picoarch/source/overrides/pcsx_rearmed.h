@@ -147,6 +147,14 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.key = "pcsx_rearmed_gpu_unai_fast_lighting",
 		.desc = "Fast Lighting",
 	},
+	{
+		.key = "pcsx_rearmed_spu_reverb",
+		.default_value = "disabled",
+	},
+	{
+		.key = "pcsx_rearmed_spu_interpolation",
+		.default_value = "off",
+	},
 
 	{
 		.key = "pcsx_rearmed_nosmccheck",
