@@ -18,6 +18,9 @@ sed -e "s|/mnt/SDCARD/Emu/PORTS/launch_standalone.sh|$PAK_PATH/launch_standalone
 	-e "s|/mnt/SDCARD/Emu/PORTS/launch_retroarch.sh|$PAK_PATH/launch_retroarch.sh|g" "$ROM" > "$PORT_PATH"
 export PORT_SHORTCUT="$ROM" # picoarch names a RetroArch port by it, as the launcher does
 
+# miyoo64's games turn the picture themselves, for Onion's SDL that leaves the panel as mounted, so the system's SDL doesn't
+grep -q "a launcher (Onion Ports) that only hands over to App/" "$ROM" && export SDL_NO_ROTATE=1
+
 pgrep audioserver.mod > /dev/null && AUDIOSERVER=1
 cd "$(dirname "$ROM")"
 sh "$PORT_PATH" > "$LOGS_PATH/$EMU_TAG.txt" 2>&1
