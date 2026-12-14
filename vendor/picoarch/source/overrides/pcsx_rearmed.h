@@ -22,11 +22,6 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.default_value = "4"
 	},
 	{
-		.key = "pcsx_rearmed_memcard1",
-		.default_value = "libretro",
-		.blocked = true
-	},
-	{
 		.key = "pcsx_rearmed_memcard2",
 		.desc = "2nd Memory Card",
 	},
@@ -37,48 +32,15 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.default_value = "enabled",
 	},
 	{
-		.key = "pcsx_rearmed_display_info",
-		.desc = "Info Notifications",
-	},
-	{
-		.key = "pcsx_rearmed_fractional_framerate",
-		.desc = "Fractional FPS",
-	},
-	{
-		.key = "pcsx_rearmed_rgb32_output",
-		.default_value = "disabled",
-		.blocked = true
-	},
-	{
 		.key = "pcsx_rearmed_gpu_slow_llists",
 		.desc = "Slow Linked Lists",
-	},
-	{
-		.key = "pcsx_rearmed_show_overscan",
-		.desc = "Horizontal Overscan",
-	},
-	{
-		.key = "pcsx_rearmed_screen_centering",
-		.desc = "Screen Centering",
-	},
-	{
-		.key = "pcsx_rearmed_screen_centering_x",
-		.desc = "Manual Position X",
-	},
-	{
-		.key = "pcsx_rearmed_screen_centering_y",
-		.desc = "Manual Position Y",
-	},
-	{
-		.key = "pcsx_rearmed_screen_centering_h_adj",
-		.desc = "Manual Height Adj.",
 	},
 
 	// TODO: don't apply to TRIMUI
 
 	{
-		.key = "pcsx_rearmed_neon_interlace_enable_v2",
-		.default_value = "auto",
+		.key = "pcsx_rearmed_neon_interlace_enable",
+		.default_value = "disabled",
 		.blocked = true
 	},
 	{
@@ -148,14 +110,15 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.desc = "Fast Lighting",
 	},
 	{
-		.key = "pcsx_rearmed_spu_reverb",
-		.default_value = "disabled",
-	},
-	{
-		.key = "pcsx_rearmed_spu_interpolation",
-		.default_value = "off",
+		.key = "pcsx_rearmed_gpu_unai_scale_hires",
+		.desc = "Hi-Res Scaling",
 	},
 
+	{
+		.key = "pcsx_rearmed_async_cd",
+		.desc = "CD Access (Restart)",
+		.info = "Method used to read data from disk. 'Asynchronous' can reduce stuttering on devices with slow storage. 'Precache' loads disk image into memory (CHD only)."
+	},
 	{
 		.key = "pcsx_rearmed_nosmccheck",
 		.desc = "Disable SMC Checks",
@@ -169,21 +132,8 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.desc = "Disable GTE Flags",
 	},
 	{
-		.key = "pcsx_rearmed_nolddelay",
-		.desc = "Disable Pipe Delays",
-	},
-	{
-		.key = "pcsx_rearmed_drc_thread", // "auto" compiles on the second core, Colin McRae Rally 2.0 crashes in its recompiled code then (notaz/pcsx_rearmed#422)
-		.default_value = "disabled",
-	},
-	{
 		.key = "pcsx_rearmed_show_input_settings", // the input options it hides are blocked below, but vibration
 		.default_value = "enabled",
-		.blocked = true
-	},
-	{
-		.key = "pcsx_rearmed_analog_combo",
-		.default_value = "disabled",
 		.blocked = true
 	},
 	{
@@ -207,22 +157,6 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 		.blocked = true
 	},
 	{
-		.key = "pcsx_rearmed_crosshair1",
-		.blocked = true
-	},
-	{
-		.key = "pcsx_rearmed_crosshair2",
-		.blocked = true
-	},
-	{
-		.key = "pcsx_rearmed_konamigunadjustx",
-		.blocked = true
-	},
-	{
-		.key = "pcsx_rearmed_konamigunadjusty",
-		.blocked = true
-	},
-	{
 		.key = "pcsx_rearmed_gunconadjustx",
 		.blocked = true
 	},
@@ -243,15 +177,11 @@ static const struct core_override_option pcsx_rearmed_core_option_overrides[] = 
 	// 	.blocked = true
 	// },
 	{
-		.key = "pcsx_rearmed_display_fps_v2",
+		.key = "pcsx_rearmed_display_internal_fps",
 		.blocked = true
 	},
 	{
 		.key = "pcsx_rearmed_icache_emulation",
-		.blocked = true
-	},
-	{
-		.key = "pcsx_rearmed_exception_emulation",
 		.blocked = true
 	},
 	{ NULL }

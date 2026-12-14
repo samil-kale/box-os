@@ -53,7 +53,7 @@ gpsp_REVISION = 5819380c2ffb0900219d700a382ee68c464ebb99 # known good revision
 
 pcsx_rearmed_MAKEFILE = Makefile.libretro
 pcsx_rearmed_REPO = https://github.com/libretro/pcsx_rearmed
-pcsx_rearmed_REVISION = 739260736b4d6ab22921ffd2391762476199c434 # known good revision
+pcsx_rearmed_REVISION = aced3eb3fcaa0fe13c44c4dd196cdab42555fd98 # known good revision
 
 picodrive_REPO = https://github.com/irixxxx/picodrive
 picodrive_MAKEFILE = Makefile.libretro

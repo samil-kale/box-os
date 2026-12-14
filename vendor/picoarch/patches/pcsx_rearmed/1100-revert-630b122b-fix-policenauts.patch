@@ -1,0 +1,13 @@
+diff --git a/plugins/gpulib/vout_pl.c b/plugins/gpulib/vout_pl.c
+index 9e2d9007eb2cceda218002b7ba0ee965a838d319..a4f5c892b395de2c500d498aa5cba01c239a33f7 100644
+--- a/plugins/gpulib/vout_pl.c
++++ b/plugins/gpulib/vout_pl.c
+@@ -65,7 +65,7 @@ static void check_mode_change(int force)
+ 
+ void vout_update(void)
+ {
+-  int x = gpu.screen.x;
++  int x = gpu.screen.x & ~1; // alignment needed by blitter
+   int y = gpu.screen.y;
+   int w = gpu.screen.w;
+   int h = gpu.screen.h;
