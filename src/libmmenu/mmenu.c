@@ -319,7 +319,7 @@ static void SystemRequest(MenuRequestState request, char* rom_path, AutoSave_t a
 	else powerOff();
 }
 
-static void hideBattery(int hide) { // the system's SDL draws the battery at the top right when it's low, where the menu's group and the setting are drawn
+static void hideBattery(int hide) { // the system's SDL draws the battery at the top right when it's low or charging, where the menu's group and the setting are drawn
 	static int hidden = 0;
 	if (hide==hidden) return;
 	hidden = hide;
