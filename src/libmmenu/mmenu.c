@@ -319,6 +319,14 @@ static void SystemRequest(MenuRequestState request, char* rom_path, AutoSave_t a
 	else powerOff();
 }
 
+static void hideBattery(int hide) { // the system's SDL draws the battery at the top right when it's low, where the menu's group and the setting are drawn
+	static int hidden = 0;
+	if (hide==hidden) return;
+	hidden = hide;
+	putenv(hide ? "SDL_HIDE_BATTERY=1" : "SDL_HIDE_BATTERY=0");
+	SDL_GetVideoInfo(); // SDL reads SDL_HIDE_BATTERY again
+}
+
 MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface* optional_snapshot, MenuRequestState requested_state, AutoSave_t autosave) {
 	if (requested_state==kRequestSave || requested_state==kRequestLoad) return SaveLoad(rom_path, save_path_template, optional_snapshot, requested_state, autosave);
 	
@@ -424,6 +432,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 	int was_charge = getInt("/tmp/battery");
 	unsigned long charge_start = SDL_GetTicks();
 	unsigned long power_start = 0;
+	hideBattery(1);
 	while (!quit) {
 		unsigned long frame_start = SDL_GetTicks();
 		int select_was_pressed = Input_isPressed(kButtonSelect); // rs90-only
@@ -735,6 +744,7 @@ MenuReturnStatus ShowMenu(char* rom_path, char* save_path_template, SDL_Surface*
 		#define kTargetFrameDuration 17
 		if (frame_duration<kTargetFrameDuration) SDL_Delay(kTargetFrameDuration-frame_duration);
 	}
+	hideBattery(0);
 	
 	// redraw original screen before returning
 	if (status!=kStatusPowerOff) {
@@ -797,6 +807,7 @@ int ShowSetting(SDL_Surface* surface, SDL_Rect* rect) { // in game, the brightne
 	else if (old_setting) setting_start = now;
 	else if (shown_setting && now-setting_start>500) shown_setting = 0;
 
+	hideBattery(shown_setting!=0);
 	if (!shown_setting) return 0;
 	if (!surface) return 1; // only asked
 
