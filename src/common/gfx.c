@@ -33,6 +33,7 @@ static SDL_Surface* hw_battery_low;
 static SDL_Surface* hw_battery_fill;
 static SDL_Surface* hw_battery_fill_low;
 static SDL_Surface* hw_battery_bolt;
+static SDL_Surface* hw_battery_bolt_inverse;
 static SDL_Surface* hw_wifi;
 static SDL_Surface* hw_wifi_off;
 static SDL_Surface* hw_volume;
@@ -62,6 +63,7 @@ void GFX_init(void) {
 	hw_battery_fill = GFX_loadImage("hw-battery-fill.png");
 	hw_battery_fill_low = GFX_loadImage("hw-battery-fill-low.png");
 	hw_battery_bolt = GFX_loadImage("hw-battery-bolt.png");
+	hw_battery_bolt_inverse = GFX_loadImage("hw-battery-bolt-inverse.png");
 	hw_wifi = GFX_loadImage("hw-wifi.png");
 	hw_wifi_off = GFX_loadImage("hw-wifi-off.png");
 	hw_volume = GFX_loadImage("hw-volume.png");
@@ -100,6 +102,7 @@ void GFX_quit(void) {
 	SDL_FreeSurface(hw_battery_fill);
 	SDL_FreeSurface(hw_battery_fill_low);
 	SDL_FreeSurface(hw_battery_bolt);
+	SDL_FreeSurface(hw_battery_bolt_inverse);
 	SDL_FreeSurface(hw_wifi);
 	SDL_FreeSurface(hw_wifi_off);
 	SDL_FreeSurface(hw_volume);
@@ -178,21 +181,18 @@ int GFX_blitButtonGroup(SDL_Surface* surface, char** pairs, int align_right) {
 	return width;
 }
 static void blitHardwareBattery(SDL_Surface* surface, int x, int y) {
-	if (isCharging()) {
-		SDL_BlitSurface(hw_battery, NULL, surface, &(SDL_Rect){x,y});
-		SDL_BlitSurface(hw_battery_bolt, NULL, surface, &(SDL_Rect){x+4,y+3});
-		return;
-	}
-
+	int charging = isCharging();
 	int charge = getInt("/tmp/battery");
-	SDL_Surface* fill = charge<=17 ? hw_battery_fill_low : hw_battery_fill;
-	SDL_Surface* line = charge<=10 ? hw_battery_low : hw_battery;
+	// while charging white, the fill with the bolt cut out
+	SDL_Surface* fill = charging ? hw_battery_bolt : (charge<=17 ? hw_battery_fill_low : hw_battery_fill);
+	SDL_Surface* line = !charging && charge<=10 ? hw_battery_low : hw_battery;
 	SDL_BlitSurface(line, NULL, surface, &(SDL_Rect){x,y});
 
 	// right-aligned, so it empties from the left
 	int w = fill->w * charge / 100;
-	if (w<=0) return;
 	int ox = fill->w - w;
+	if (charging && ox>0) SDL_BlitSurface(hw_battery_bolt_inverse, &(SDL_Rect){0,0,ox,fill->h}, surface, &(SDL_Rect){x+4,y+3}); // the bolt white where it's empty
+	if (w<=0) return;
 	SDL_BlitSurface(fill, &(SDL_Rect){ox,0,w,fill->h}, surface, &(SDL_Rect){x+4+ox,y+3});
 }
 int GFX_blitHardwareGroup(SDL_Surface* surface) {
