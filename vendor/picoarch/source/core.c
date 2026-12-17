@@ -104,59 +104,71 @@ static bool file_matches(const char *path, const void *data, size_t size) {
 	return matches;
 }
 
-void sram_write(void) {
+// id is a RETRO_MEMORY_* the core may have, kept in the save dir as the game's name with extension
+static void memory_write(unsigned id, const char *extension) {
 	char filename[MAX_PATH];
-	void *sram;
+	void *data;
 
-	size_t sram_size = current_core.retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
-	if (!sram_size) {
+	size_t size = current_core.retro_get_memory_size(id);
+	if (!size) {
 		return;
 	}
 
-	content_based_name(content, filename, MAX_PATH, save_dir, NULL, ".sav");
+	content_based_name(content, filename, MAX_PATH, save_dir, NULL, extension);
 
-	sram = current_core.retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-	if (!sram) {
-		PA_ERROR("Error writing SRAM data to file\n");
+	data = current_core.retro_get_memory_data(id);
+	if (!data) {
+		PA_ERROR("Error writing %s data to file\n", extension);
 		return;
 	}
 
 	// written every time the menu opens, mostly unchanged
-	if (file_matches(filename, sram, sram_size)) {
+	if (file_matches(filename, data, size)) {
 		return;
 	}
 
-	if (safe_write(filename, sram, sram_size)) {
-		PA_ERROR("Error writing SRAM file: %s\n", strerror(errno));
+	if (safe_write(filename, data, size)) {
+		PA_ERROR("Error writing %s file: %s\n", extension, strerror(errno));
 	}
 
 	sync();
 }
 
-void sram_read(void) {
+static void memory_read(unsigned id, const char *extension) {
 	char filename[MAX_PATH];
-	FILE *sram_file = NULL;
-	void *sram;
+	FILE *file = NULL;
+	void *data;
 
-	size_t sram_size = current_core.retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
-	if (!sram_size) {
+	size_t size = current_core.retro_get_memory_size(id);
+	if (!size) {
 		return;
 	}
 
-	content_based_name(content, filename, MAX_PATH, save_dir, NULL, ".sav");
+	content_based_name(content, filename, MAX_PATH, save_dir, NULL, extension);
 
-	sram_file = fopen(filename, "r");
-	if (!sram_file) {
+	file = fopen(filename, "r");
+	if (!file) {
 		return;
 	}
 
-	sram = current_core.retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+	data = current_core.retro_get_memory_data(id);
 
-	if (!sram || !fread(sram, 1, sram_size, sram_file)) {
-		PA_ERROR("Error reading SRAM data\n");
+	if (!data || !fread(data, 1, size, file)) {
+		PA_ERROR("Error reading %s data\n", extension);
 	}
 
-	fclose(sram_file);
+	fclose(file);
+}
+
+// the save RAM and the clock of a cartridge with one, eg. pokemon gold in gambatte, which starts it at 0 without the .rtc
+void sram_write(void) {
+	memory_write(RETRO_MEMORY_SAVE_RAM, ".sav");
+	memory_write(RETRO_MEMORY_RTC, ".rtc");
+}
+
+void sram_read(void) {
+	memory_read(RETRO_MEMORY_SAVE_RAM, ".sav");
+	memory_read(RETRO_MEMORY_RTC, ".rtc");
 }
 
 bool state_allowed(void) {
