@@ -46,6 +46,8 @@ It takes a few minutes and writes about 5000 lines, so run it in the background 
 
 Publish a release only when the user asks for one. CI builds only on a pushed tag `<yyyymmdd>-<n>`, e.g. `20261207-0`, and publishes the tagged commit as the GitHub release `box-os-<yyyymmdd>-<n>` with the zip, named after the tag, not after the day of the build. Pushing a branch builds nothing.
 
+The launcher's update (*Settings › Update*, `Update_*` in `src/miniui/main.c`) reads `releases/latest` of GitHub's API: it takes the tag as `<yyyymmdd>-<n>`, compares it with `version.txt` and downloads the asset ending in `-base.zip`, checked against its `digest`. Keep the tag format, the zip's name and the `miyoo354` folder in it, or installed systems no longer update. A release marked as pre-release is not `latest`.
+
 Every release has a changelog: the message of its annotated tag, which CI puts above the build summary in the release's text. Write it in English for the people who install the system: summarize the commits since the last release tag (`git log $(git describe --tags --abbrev=0 --match '[0-9]*-[0-9]*')..HEAD`) under `### Added`, `### Changed` and `### Fixed`, and leave out empty sections and what users don't notice, such as refactoring, CI and documentation. Before the first release there is no such tag: ask the user where the changelog starts.
 
 Push `main` first, so the tagged commit is on it. Number the day's releases from 0 (`git ls-remote --tags origin "<yyyymmdd>-*"` lists the ones taken), then tag with the changelog as message and push only that tag:

@@ -12,6 +12,7 @@
 #include <dlfcn.h>
 #include <poll.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <math.h>
@@ -25,6 +26,7 @@
 #include <mbedtls/entropy.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/x509_crt.h>
+#include <mbedtls/sha256.h>
 #include <psa/crypto.h>
 
 #include "../common/common.h"
@@ -2195,6 +2197,7 @@ static int Wifi_command(char* cmd) { // 1 when wpa_supplicant replied OK
 }
 static int Covers_isLoading(void);
 static void Covers_stop(void);
+static void Update_stop(void);
 
 static void Wifi_run(char* action) { // on, off, renew, ftp, ntp or powersave, in the background
 	char cmd[256];
@@ -2208,6 +2211,7 @@ static void Wifi_toggle(void) {
 	snprintf(path, sizeof(path), "%s/.wifi/wifi_on.txt", Paths.userdataDir);
 	if (isWifiOn()) {
 		Covers_stop();
+		Update_stop();
 		unlink(path);
 		Wifi_close();
 		wifi_ssid[0] = '\0';
@@ -2445,13 +2449,13 @@ static char* covers_repos[][2] = { // the repository of libretro-thumbnails for 
 static char* covers_regions[kCoversRegionCount] = {"Europe", "USA", "Japan", "World"};
 
 enum {
-	kCoversErrorNone,
-	kCoversErrorNetwork,
-	kCoversErrorClock, // the server's certificate is not valid by the clock
-	kCoversErrorNtp, // the same with NTP off, which would set the clock
-	kCoversErrorLater, // GitHub's limit, or a server error
+	kHttpsErrorNone,
+	kHttpsErrorNetwork,
+	kHttpsErrorClock, // the server's certificate is not valid by the clock
+	kHttpsErrorNtp, // the same with NTP off, which would set the clock
+	kHttpsErrorLater, // GitHub's limit, or a server error
 };
-static char* covers_errors[] = {"", "No connection", "Check the clock", "Check the clock (enable NTP)", "Try again later"};
+static char* https_errors[] = {"", "No connection", "Check the clock", "Check the clock (enable NTP)", "Try again later"};
 
 enum { // of the load
 	kCoversIdle,
@@ -2493,7 +2497,7 @@ static int covers_state = kCoversIdle;
 static int covers_target = -1; // of the load, a system's index or -1 for all
 static int covers_next = -2; // loaded once the load running stopped, -2 for none
 static int covers_stop = 0;
-static int covers_error = kCoversErrorNone; // why the last load stopped
+static int covers_error = kHttpsErrorNone; // why the last load stopped
 static int covers_done = 0; // of the load, saved or not found
 static int covers_total = 0;
 static int covers_saved = 0; // counts the covers saved, the carousel looks for them
@@ -2522,12 +2526,14 @@ typedef struct Https {
 	unsigned char in[16384]; // received, not read yet
 	int in_pos;
 	int in_length;
+	int (*stopping)(void); // whether the load or the update using it stops, it gives up then
 } Https;
 static mbedtls_entropy_context https_entropy;
 static mbedtls_ctr_drbg_context https_drbg;
 static mbedtls_x509_crt https_certificates;
 static mbedtls_ssl_config https_config;
 static int https_ready = 0;
+static pthread_mutex_t https_mutex = PTHREAD_MUTEX_INITIALIZER; // the scraper and the update may start at once
 
 static void Https_quit(void) {
 	mbedtls_ssl_config_free(&https_config);
@@ -2537,7 +2543,11 @@ static void Https_quit(void) {
 	https_ready = 0;
 }
 static int Https_init(void) { // once, 0 without the certificates
-	if (https_ready) return 1;
+	pthread_mutex_lock(&https_mutex);
+	if (https_ready) {
+		pthread_mutex_unlock(&https_mutex);
+		return 1;
+	}
 	mbedtls_entropy_init(&https_entropy);
 	mbedtls_ctr_drbg_init(&https_drbg);
 	mbedtls_x509_crt_init(&https_certificates);
@@ -2550,12 +2560,14 @@ static int Https_init(void) { // once, 0 without the certificates
 		&& mbedtls_ssl_config_defaults(&https_config, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT)==0;
 	if (!ok) {
 		Https_quit();
+		pthread_mutex_unlock(&https_mutex);
 		return 0;
 	}
 	mbedtls_ssl_conf_authmode(&https_config, MBEDTLS_SSL_VERIFY_REQUIRED);
 	mbedtls_ssl_conf_ca_chain(&https_config, &https_certificates, NULL);
 	mbedtls_ssl_conf_rng(&https_config, mbedtls_ctr_drbg_random, &https_drbg);
 	https_ready = 1;
+	pthread_mutex_unlock(&https_mutex);
 	return 1;
 }
 
@@ -2570,7 +2582,7 @@ static int Https_receive(void* fd, unsigned char* data, size_t length) { // wait
 	int received = ready>0 ? recv(*(int*)fd, data, length, 0) : -1;
 	return received<0 ? MBEDTLS_ERR_NET_RECV_FAILED : received;
 }
-static int connectTo(char* host) { // over tcp to the https port, -1 when it fails or the load stops
+static int connectTo(char* host, int (*stopping)(void)) { // over tcp to the https port, -1 when it fails or stopping() says so
 	struct addrinfo hints = {0};
 	hints.ai_family = AF_UNSPEC;
 	hints.ai_socktype = SOCK_STREAM;
@@ -2583,7 +2595,7 @@ static int connectTo(char* host) { // over tcp to the https port, -1 when it fai
 		fcntl(fd, F_SETFL, O_NONBLOCK); // to give up in time
 		int connected = connect(fd, address->ai_addr, address->ai_addrlen)==0;
 		if (!connected && errno==EINPROGRESS) {
-			for (int waited=0; waited<kHttpTimeout && !Covers_stopping(); waited+=kHttpPoll) {
+			for (int waited=0; waited<kHttpTimeout && !stopping(); waited+=kHttpPoll) {
 				struct pollfd pfd = {fd, POLLOUT, 0};
 				if (poll(&pfd, 1, kHttpPoll)!=1) continue;
 				int error = 0;
@@ -2611,36 +2623,36 @@ static void Https_close(Https* self) {
 	self->in_pos = 0;
 	self->in_length = 0;
 }
-static int Https_connect(Https* self, char* host) { // returns kCoversError*
+static int Https_connect(Https* self, char* host) { // returns kHttpsError*
 	Https_close(self);
-	int fd = connectTo(host);
-	if (fd<0) return kCoversErrorNetwork;
+	int fd = connectTo(host, self->stopping);
+	if (fd<0) return kHttpsErrorNetwork;
 	self->fd = fd;
 	mbedtls_ssl_init(&self->ssl);
 	if (mbedtls_ssl_setup(&self->ssl, &https_config)!=0 || mbedtls_ssl_set_hostname(&self->ssl, host)!=0) {
 		Https_close(self);
-		return kCoversErrorNetwork;
+		return kHttpsErrorNetwork;
 	}
 	mbedtls_ssl_set_bio(&self->ssl, &self->fd, Https_send, Https_receive, NULL);
 	int waited = 0;
 	for (;;) {
 		int result = mbedtls_ssl_handshake(&self->ssl);
 		if (result==0) break;
-		if ((result==MBEDTLS_ERR_SSL_WANT_READ || result==MBEDTLS_ERR_SSL_WANT_WRITE) && !Covers_stopping() && (waited+=kHttpPoll)<kHttpTimeout) continue;
-		int error = kCoversErrorNetwork;
-		if (result==MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && (mbedtls_ssl_get_verify_result(&self->ssl) & (MBEDTLS_X509_BADCERT_FUTURE | MBEDTLS_X509_BADCERT_EXPIRED))) error = Wifi_isNtpOn() ? kCoversErrorClock : kCoversErrorNtp;
+		if ((result==MBEDTLS_ERR_SSL_WANT_READ || result==MBEDTLS_ERR_SSL_WANT_WRITE) && !self->stopping() && (waited+=kHttpPoll)<kHttpTimeout) continue;
+		int error = kHttpsErrorNetwork;
+		if (result==MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && (mbedtls_ssl_get_verify_result(&self->ssl) & (MBEDTLS_X509_BADCERT_FUTURE | MBEDTLS_X509_BADCERT_EXPIRED))) error = Wifi_isNtpOn() ? kHttpsErrorClock : kHttpsErrorNtp;
 		Https_close(self);
 		return error;
 	}
 	snprintf(self->host, sizeof(self->host), "%s", host);
-	return kCoversErrorNone;
+	return kHttpsErrorNone;
 }
 static int Https_write(Https* self, char* data, int length) { // 1 when it is all sent
 	int waited = 0;
 	while (length>0) {
 		int sent = mbedtls_ssl_write(&self->ssl, (const unsigned char*)data, length);
 		if (sent==MBEDTLS_ERR_SSL_WANT_READ || sent==MBEDTLS_ERR_SSL_WANT_WRITE) {
-			if (Covers_stopping() || (waited+=kHttpPoll)>=kHttpTimeout) return 0;
+			if (self->stopping() || (waited+=kHttpPoll)>=kHttpTimeout) return 0;
 			continue;
 		}
 		if (sent<0) return 0;
@@ -2660,7 +2672,7 @@ static int Https_fill(Https* self) { // waits for more of the response, 0 when t
 		}
 		if (received==MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
 		if (received!=MBEDTLS_ERR_SSL_WANT_READ && received!=MBEDTLS_ERR_SSL_WANT_WRITE) return 0; // closed, or failed
-		if (Covers_stopping() || (waited+=kHttpPoll)>=kHttpTimeout) return 0;
+		if (self->stopping() || (waited+=kHttpPoll)>=kHttpTimeout) return 0;
 	}
 }
 static int Https_line(Https* self, char* line, int size) { // of the head or a chunk's size, without its \r\n, 0 when the connection failed
@@ -2697,28 +2709,43 @@ static char* growBody(char* data, int* capacity, int length) { // room for lengt
 	if (!grown) free(data);
 	return grown;
 }
-static int Https_request(Https* self, char* host, char* path, char** body, int* size) { // a GET over the connection, returns the status of the response, 0 when the connection failed
-	char line[1024];
+static int Https_head(Https* self, char* host, char* path, int* content_length, int* chunked, int* closes, char* location, int location_size) { // sends a GET over the connection and reads the head of its response, location: of a redirect, empty without, NULL to leave it, returns the status, 0 when the connection failed
+	char line[4096]; // GitHub's redirect to a release's file is about 1000 characters long
 	int length = snprintf(line, sizeof(line), "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: box-os\r\n\r\n", path, host); // GitHub's API needs a User-Agent
 	if (length>=(int)sizeof(line) || !Https_write(self, line, length)) return 0;
 
 	int status = 0;
 	if (!Https_line(self, line, sizeof(line)) || sscanf(line, "HTTP/%*s %i", &status)!=1) return 0;
-	int content_length = -1;
-	int chunked = 0;
-	int closes = 0;
+	*content_length = -1;
+	*chunked = 0;
+	*closes = 0;
+	if (location) location[0] = '\0';
 	for (;;) { // the headers, until an empty line
 		if (!Https_line(self, line, sizeof(line))) return 0;
 		if (!line[0]) break;
-		if (strncasecmp(line, "Content-Length:", 15)==0) content_length = atoi(line+15);
-		else if (strncasecmp(line, "Transfer-Encoding:", 18)==0 && strstr(line+18, "chunked")) chunked = 1;
-		else if (strncasecmp(line, "Connection:", 11)==0 && strstr(line+11, "close")) closes = 1;
+		if (strncasecmp(line, "Content-Length:", 15)==0) *content_length = atoi(line+15);
+		else if (strncasecmp(line, "Transfer-Encoding:", 18)==0 && strstr(line+18, "chunked")) *chunked = 1;
+		else if (strncasecmp(line, "Connection:", 11)==0 && strstr(line+11, "close")) *closes = 1;
+		else if (location && strncasecmp(line, "Location:", 9)==0) {
+			char* value = line + 9;
+			while (*value==' ') value++;
+			snprintf(location, location_size, "%s", value);
+		}
 	}
+	return status;
+}
+static int Https_request(Https* self, char* host, char* path, char** body, int* size) { // a GET over the connection, returns the status of the response, 0 when the connection failed
+	int content_length;
+	int chunked;
+	int closes;
+	int status = Https_head(self, host, path, &content_length, &chunked, &closes, NULL, 0);
+	if (!status) return 0;
 
+	char line[1024]; // a chunk's size
 	char* data = NULL;
 	int capacity = 0;
 	int ok = 1;
-	length = 0;
+	int length = 0;
 	if (chunked) { // the API's listings
 		for (;;) {
 			if (!Https_line(self, line, sizeof(line))) {
@@ -2766,7 +2793,7 @@ static int Https_request(Https* self, char* host, char* path, char** body, int* 
 	*size = length;
 	return status;
 }
-static int Https_get(Https* self, char* host, char* path, char** body, int* size) { // the status of the response and its body to free, ending in \0, or -kCoversError* without a response
+static int Https_get(Https* self, char* host, char* path, char** body, int* size) { // the status of the response and its body to free, ending in \0, or -kHttpsError* without a response
 	*body = NULL;
 	*size = 0;
 	int kept = exactMatch(self->host, host); // the server may have closed a connection kept alive, then once more over a new one
@@ -2778,7 +2805,7 @@ static int Https_get(Https* self, char* host, char* path, char** body, int* size
 		int status = Https_request(self, host, path, body, size);
 		if (status>0) return status;
 		Https_close(self);
-		if (!kept || Covers_stopping()) return -kCoversErrorNetwork;
+		if (!kept || self->stopping()) return -kHttpsErrorNetwork;
 		kept = 0;
 	}
 }
@@ -2917,7 +2944,7 @@ static void readListing(char* json, Array* boxarts) { // GitHub's tree of a fold
 		Array_push(boxarts, boxart);
 	}
 }
-static int Covers_list(Https* https, CoverSystem* sys, Array* boxarts) { // the boxes libretro has for a system, returns kCoversError*
+static int Covers_list(Https* https, CoverSystem* sys, Array* boxarts) { // the boxes libretro has for a system, returns kHttpsError*
 	char path[256];
 	snprintf(path, sizeof(path), "/repos/libretro-thumbnails/%s/git/trees/master:Named_Boxarts", sys->repo);
 	char* body;
@@ -2926,7 +2953,7 @@ static int Covers_list(Https* https, CoverSystem* sys, Array* boxarts) { // the 
 	if (status<0) return -status;
 	if (status==200) readListing(body, boxarts);
 	free(body);
-	return status==200 ? kCoversErrorNone : kCoversErrorLater;
+	return status==200 ? kHttpsErrorNone : kHttpsErrorLater;
 }
 static void encodeUrl(char* in, char* out, int size) { // percent-encodes all but letters, digits and -._~
 	int count = 0;
@@ -2936,7 +2963,7 @@ static void encodeUrl(char* in, char* out, int size) { // percent-encodes all bu
 	}
 	out[count] = '\0';
 }
-static int Covers_fetch(Https* https, CoverSystem* sys, Boxart* boxart, char** image, int* size) { // its png to free, *image stays NULL when libretro has none, returns kCoversError*
+static int Covers_fetch(Https* https, CoverSystem* sys, Boxart* boxart, char** image, int* size) { // its png to free, *image stays NULL when libretro has none, returns kHttpsError*
 	*image = NULL;
 	char name[512];
 	snprintf(name, sizeof(name), "%s", boxart->text);
@@ -2952,7 +2979,7 @@ static int Covers_fetch(Https* https, CoverSystem* sys, Boxart* boxart, char** i
 		if (status==200 && length>8 && memcmp(body, "\x89PNG", 4)==0) {
 			*image = body;
 			*size = length;
-			return kCoversErrorNone;
+			return kHttpsErrorNone;
 		}
 		if (status==200 && !hop && length<(int)sizeof(name)) { // a link, to a file in the same folder
 			char* target = strrchr(body, '/');
@@ -2963,9 +2990,9 @@ static int Covers_fetch(Https* https, CoverSystem* sys, Boxart* boxart, char** i
 			continue;
 		}
 		free(body);
-		return status==403 || status==429 || status>=500 ? kCoversErrorLater : kCoversErrorNone; // else there is none
+		return status==403 || status==429 || status>=500 ? kHttpsErrorLater : kHttpsErrorNone; // else there is none
 	}
-	return kCoversErrorNone;
+	return kHttpsErrorNone;
 }
 
 // saving, the cover fitted into its system's box as a png
@@ -3094,9 +3121,9 @@ static void* Covers_downloadThread(void* arg) { // the boxes of the systems queu
 	pthread_t save_thread;
 	pthread_create(&save_thread, NULL, &Covers_saveThread, NULL);
 
-	Https listing = {.fd=-1};
-	Https images = {.fd=-1};
-	int error = Https_init() ? kCoversErrorNone : kCoversErrorNetwork;
+	Https listing = {.fd=-1, .stopping=Covers_stopping};
+	Https images = {.fd=-1, .stopping=Covers_stopping};
+	int error = Https_init() ? kHttpsErrorNone : kHttpsErrorNetwork;
 	for (int i=0; i<covers_system_count && !error && !Covers_stopping(); i++) {
 		CoverSystem* sys = &covers_systems[i];
 		pthread_mutex_lock(&covers_mutex);
@@ -3144,7 +3171,7 @@ static void* Covers_downloadThread(void* arg) { // the boxes of the systems queu
 
 	pthread_mutex_lock(&covers_mutex);
 	for (int i=0; i<covers_system_count; i++) covers_systems[i].state = kCoversOut;
-	covers_error = covers_stop ? kCoversErrorNone : error;
+	covers_error = covers_stop ? kHttpsErrorNone : error;
 	covers_state = kCoversFinished;
 	covers_version += 1;
 	pthread_mutex_unlock(&covers_mutex);
@@ -3301,7 +3328,7 @@ static void Covers_start(int target) { // call while none load
 	}
 	if (!covers_total) return;
 	covers_target = target;
-	covers_error = kCoversErrorNone;
+	covers_error = kHttpsErrorNone;
 	covers_stop = 0;
 	covers_next = -2;
 	covers_state = kCoversLoading;
@@ -3365,7 +3392,7 @@ static char* Covers_getStatus(int index, int settings, char* status, int size, i
 		*total = sys->total;
 	}
 	else if (loading && sys && sys->state==kCoversQueued) snprintf(status, size, "Waiting");
-	else if (!loading && covers_error && covers_target==index) snprintf(status, size, "%s", covers_errors[covers_error]);
+	else if (!loading && covers_error && covers_target==index) snprintf(status, size, "%s", https_errors[covers_error]);
 	else {
 		int missing = 0;
 		int not_found = 0;
@@ -3404,7 +3431,7 @@ static int Covers_update(void) { // each frame: joins a finished load and starts
 	}
 	return changed;
 }
-static void Covers_quit(void) {
+static int Covers_quit(void) { // 1 when its thread ended, else it still uses https
 	Covers_stop();
 	int joined = Covers_isIdle();
 	for (int i=0; i<300 && !joined; i++) { // a download stops within kHttpPoll, a name lookup may take longer, then the exit ends it
@@ -3419,11 +3446,435 @@ static void Covers_quit(void) {
 	}
 	if (!joined) { // still uses what follows
 		Wifi_run("powersave");
-		return;
+		return 0;
 	}
 	for (int i=0; i<covers_system_count; i++) StringArray_free(covers_systems[i].roms);
 	if (covers_not_found) StringArray_free(covers_not_found);
-	if (https_ready) Https_quit();
+	return 1;
+}
+
+///////////////////////////////////////
+
+// the update, Settings › Update installs the newest release of box-os over wifi: GitHub's API names its tag and its zip,
+// a thread downloads the zip to update_dir, checks its size and SHA-256 and unpacks it there with miniunz, then moves its
+// miyoo354 to the root of the card in one step, as a manual update copies it there; the next start installs it
+
+#define kUpdateHost "api.github.com" // the scraper's listings share its 60 requests an hour
+#define kUpdatePath "/repos/samil-kale/box-os/releases/latest"
+#define kUpdateAsset "-base.zip" // the release's zip, box-os-<tag>-base.zip
+#define kUpdateInstaller "/mnt/SDCARD/miyoo354" // the system's runtime.sh hands over to it at the next start
+#define kUpdateMinCharge 20 // percent, unless it charges
+#define kUpdateSpace 4 // the zip's size free so often: the zip, its unpacked copy and the installer's new system
+#define kUpdateRedirects 3 // GitHub sends the zip from its file server
+
+enum { // why the update stopped, after the https errors
+	kUpdateErrorBattery = kHttpsErrorLater + 1,
+	kUpdateErrorSpace,
+	kUpdateErrorDownload, // the zip is not the one the API named, or it did not unpack
+};
+static char* update_errors[] = {"Battery low", "Not enough space", "Download failed"}; // from kUpdateErrorBattery on
+
+enum { // of its thread
+	kUpdateIdle,
+	kUpdateRunning,
+	kUpdateFinished, // its thread ended, the main thread joins it
+};
+enum { // what A does on its row
+	kUpdateActionNone,
+	kUpdateActionCheck,
+	kUpdateActionUpdate,
+	kUpdateActionStop,
+	kUpdateActionRestart,
+};
+static char* update_actions[] = {NULL, "CHECK", "UPDATE", "STOP", "RESTART"}; // in the hint
+
+typedef struct UpdateRelease {
+	char tag[64]; // <yyyymmdd>-<n>
+	char url[1024]; // of its zip
+	int size; // of its zip
+	unsigned char sha256[32]; // of its zip
+} UpdateRelease;
+
+static pthread_t update_thread; // checks, or downloads and unpacks
+static pthread_mutex_t update_mutex = PTHREAD_MUTEX_INITIALIZER; // guards what the threads share
+static int update_state = kUpdateIdle;
+static int update_download = 0; // of the thread, else it checks; after an error, what A tries again
+static int update_stop = 0;
+static int update_checked = 0; // once after MiniUI starts
+static int update_error = kHttpsErrorNone; // why the last check or download stopped
+static int update_newer = 0; // update_release is newer than the version installed
+static int update_ready = 0; // the installer is on the card
+static int update_unpacking = 0;
+static int update_done = 0; // bytes of the zip downloaded
+static int update_version = 0; // counts the changes of the status, Settings redraws
+static int update_shown_version = 0;
+static UpdateRelease update_release; // the newest, once found
+static char update_dir[256]; // $USERDATA_PATH/update, the zip and its unpacked copy
+static char release[256]; // the version installed, Settings_init reads it
+
+static int Update_stopping(void) {
+	pthread_mutex_lock(&update_mutex);
+	int stop = update_stop;
+	pthread_mutex_unlock(&update_mutex);
+	return stop;
+}
+
+// the newest release, as GitHub's API describes it
+
+static int isNewerRelease(char* installed, char* tag) { // a release's tag is <yyyymmdd>-<n>, a test build is named box-os-<yyyymmdd>-<word> and takes a release of a later day only
+	int tag_date;
+	int tag_number;
+	if (sscanf(tag, "%8d-%d", &tag_date, &tag_number)!=2) return 0;
+	int date;
+	char dot[64];
+	if (sscanf(installed, "box-os-%8d-%63s", &date, dot)!=2) return 1; // unknown, eg. without its version.txt
+	if (tag_date!=date) return tag_date>date;
+	char* end;
+	long number = strtol(dot, &end, 10);
+	return end!=dot && !*end && tag_number>number;
+}
+static char* skipJson(char* p) { // past the value at p, NULL when it is broken
+	if (*p=='"') {
+		for (p++; *p!='"'; p++) {
+			if (!*p || (*p=='\\' && !*++p)) return NULL;
+		}
+		return p+1;
+	}
+	if (*p!='{' && *p!='[') { // a number, true, false or null
+		while (*p && !strchr(",}] \t\r\n", *p)) p++;
+		return p;
+	}
+	int depth = 0;
+	while (*p) {
+		if (*p=='"') {
+			if (!(p = skipJson(p))) return NULL;
+			continue;
+		}
+		if (*p=='{' || *p=='[') depth++;
+		else if ((*p=='}' || *p==']') && --depth==0) return p+1;
+		p++;
+	}
+	return NULL;
+}
+static char* findJson(char* json, char* key) { // the value of the first key so named, in an object within too, NULL without
+	char quoted[64];
+	snprintf(quoted, sizeof(quoted), "\"%s\"", key);
+	char* p = strstr(json, quoted); // a quote within a string is escaped, so is never found
+	if (!p) return NULL;
+	p += strlen(quoted);
+	while (isspace((unsigned char)*p)) p++;
+	if (*p++!=':') return NULL;
+	while (isspace((unsigned char)*p)) p++;
+	return p;
+}
+static int readJsonText(char* value, char* out, int size) { // a string value into out, 0 when it is none
+	return value && *value=='"' && readJsonString(value+1, out, size);
+}
+static int readSha256(char* digest, unsigned char* sha256) { // of GitHub's sha256:<64 hex digits>, 0 when it is none
+	if (!prefixMatch("sha256:", digest) || strlen(digest)!=7+64) return 0;
+	for (int i=0; i<32; i++) {
+		char* hex = digest + 7 + (2 * i);
+		unsigned int byte;
+		if (!isxdigit((unsigned char)hex[0]) || !isxdigit((unsigned char)hex[1]) || sscanf(hex, "%2x", &byte)!=1) return 0;
+		sha256[i] = byte;
+	}
+	return 1;
+}
+static int Update_readRelease(char* json, UpdateRelease* found) { // GitHub's newest release, its tag and its zip, 0 without
+	if (!readJsonText(findJson(json, "tag_name"), found->tag, sizeof(found->tag))) return 0;
+	char* p = findJson(json, "assets");
+	if (!p || *p!='[') return 0;
+	p++;
+	for (;;) {
+		while (isspace((unsigned char)*p) || *p==',') p++;
+		if (*p!='{') return 0; // the end of the list
+		char* end = skipJson(p);
+		if (!end) return 0;
+		char kept = *end;
+		*end = '\0'; // the asset alone, its uploader within has none of the keys read
+		char name[256];
+		char digest[128];
+		char* size;
+		int found_zip = readJsonText(findJson(p, "name"), name, sizeof(name)) && suffixMatch(kUpdateAsset, name)
+			&& readJsonText(findJson(p, "browser_download_url"), found->url, sizeof(found->url))
+			&& (size = findJson(p, "size")) && (found->size = atoi(size))>0
+			&& readJsonText(findJson(p, "digest"), digest, sizeof(digest)) && readSha256(digest, found->sha256);
+		*end = kept;
+		if (found_zip) return 1;
+		p = end;
+	}
+}
+static int Update_check(Https* https) { // looks for the newest release, returns kHttpsError*
+	char* body;
+	int size;
+	int status = Https_get(https, kUpdateHost, kUpdatePath, &body, &size);
+	if (status<0) return -status;
+	UpdateRelease found;
+	int newer = 0;
+	int error = kHttpsErrorNone;
+	if (status==200 && Update_readRelease(body, &found)) newer = isNewerRelease(release, found.tag);
+	else if (status!=404) error = kHttpsErrorLater; // GitHub's limit, or a release without its zip yet; 404: none released
+	free(body);
+	if (!error) {
+		pthread_mutex_lock(&update_mutex);
+		update_newer = newer;
+		if (newer) update_release = found;
+		pthread_mutex_unlock(&update_mutex);
+	}
+	return error;
+}
+
+// the download, unpacked next to it, and its installer moved onto the card
+
+static int splitUrl(char* url, char* host, int host_size, char* path, int path_size) { // of https://<host><path>, 0 for another
+	if (!prefixMatch("https://", url)) return 0;
+	char* start = url + 8;
+	char* slash = strchr(start, '/');
+	int length = slash ? slash - start : (int)strlen(start);
+	if (!length || length>=host_size || (slash && (int)strlen(slash)>=path_size)) return 0;
+	memcpy(host, start, length);
+	host[length] = '\0';
+	snprintf(path, path_size, "%s", slash ? slash : "/");
+	return 1;
+}
+static int Update_fetch(Https* https, UpdateRelease* found, FILE* file, mbedtls_sha256_context* sha) { // the zip into file, following GitHub's redirects, returns kHttpsError* or kUpdateError*
+	char url[4096];
+	snprintf(url, sizeof(url), "%s", found->url);
+	for (int hop=0; hop<=kUpdateRedirects; hop++) {
+		char host[64];
+		char path[4096];
+		if (!splitUrl(url, host, sizeof(host), path, sizeof(path))) return kUpdateErrorDownload;
+		int error = Https_connect(https, host); // a new connection, a redirect goes to another server
+		if (error) return error;
+		int content_length;
+		int chunked;
+		int closes;
+		int status = Https_head(https, host, path, &content_length, &chunked, &closes, url, sizeof(url));
+		if (!status) return kHttpsErrorNetwork;
+		if (status>=300 && status<400 && url[0]) continue;
+		if (status!=200) return status==403 || status==429 || status>=500 ? kHttpsErrorLater : kUpdateErrorDownload;
+		if (content_length!=found->size) return kUpdateErrorDownload;
+
+		int percent = 0;
+		for (int left=content_length; left>0; ) {
+			if (https->in_pos>=https->in_length && !Https_fill(https)) return kHttpsErrorNetwork;
+			int count = https->in_length - https->in_pos;
+			if (count>left) count = left;
+			unsigned char* data = https->in + https->in_pos;
+			if (fwrite(data, 1, count, file)!=(size_t)count) return kUpdateErrorSpace;
+			mbedtls_sha256_update(sha, data, count);
+			https->in_pos += count;
+			left -= count;
+
+			pthread_mutex_lock(&update_mutex);
+			update_done += count;
+			int now = (long long)update_done * 100 / found->size;
+			if (now!=percent) { // Settings redraws once a percent
+				percent = now;
+				update_version += 1;
+			}
+			pthread_mutex_unlock(&update_mutex);
+		}
+		return kHttpsErrorNone;
+	}
+	return kUpdateErrorDownload; // redirected too often
+}
+static void Update_clean(void) { // what a download left
+	if (!exists(update_dir)) return;
+	char cmd[300];
+	snprintf(cmd, sizeof(cmd), "LD_PRELOAD= rm -rf '%s'", update_dir);
+	system(cmd);
+}
+static int Update_unpack(char* zip_path) { // the release's miyoo354 out of the zip onto the card, returns kUpdateError*
+	char unpacked[256];
+	snprintf(unpacked, sizeof(unpacked), "%s/unpacked", update_dir);
+	mkdir(unpacked, 0755);
+	char cmd[768];
+	snprintf(cmd, sizeof(cmd), "LD_PRELOAD= miniunz -x -o '%s' -d '%s' > /dev/null 2>&1", zip_path, unpacked);
+	if (system(cmd)!=0) return kUpdateErrorDownload; // a file it could not write, eg. on a full card
+
+	char installer[256];
+	snprintf(installer, sizeof(installer), "%s/miyoo354", unpacked);
+	char path[300];
+	snprintf(path, sizeof(path), "%s/app/MainUI", installer);
+	int complete = exists(path);
+	snprintf(path, sizeof(path), "%s/app/MiniUI.zip", installer);
+	complete = complete && exists(path);
+	if (!complete || rename(installer, kUpdateInstaller)!=0) return kUpdateErrorDownload; // in one step, the next start finds all of it or none
+	sync();
+	return kHttpsErrorNone;
+}
+static int Update_install(Https* https) { // downloads the release found and puts its installer onto the card, returns kHttpsError* or kUpdateError*
+	pthread_mutex_lock(&update_mutex);
+	UpdateRelease found = update_release;
+	pthread_mutex_unlock(&update_mutex);
+
+	struct statvfs card;
+	if (statvfs(Paths.rootDir, &card)!=0 || (unsigned long long)card.f_bavail * card.f_frsize < (unsigned long long)found.size * kUpdateSpace) return kUpdateErrorSpace;
+
+	Update_clean();
+	mkdir(update_dir, 0755);
+	char zip_path[256];
+	snprintf(zip_path, sizeof(zip_path), "%s/update.zip", update_dir);
+	FILE* file = fopen(zip_path, "wb");
+	if (!file) return kUpdateErrorDownload;
+	mbedtls_sha256_context sha;
+	mbedtls_sha256_init(&sha);
+	mbedtls_sha256_starts(&sha, 0);
+	int error = Update_fetch(https, &found, file, &sha);
+	if (fclose(file)!=0 && !error) error = kUpdateErrorSpace;
+	unsigned char sha256[32];
+	mbedtls_sha256_finish(&sha, sha256);
+	mbedtls_sha256_free(&sha);
+	if (!error && memcmp(sha256, found.sha256, sizeof(sha256))!=0) error = kUpdateErrorDownload;
+
+	if (!error && !Update_stopping()) {
+		pthread_mutex_lock(&update_mutex);
+		update_unpacking = 1;
+		update_version += 1;
+		pthread_mutex_unlock(&update_mutex);
+		error = Update_unpack(zip_path);
+		if (!error) {
+			pthread_mutex_lock(&update_mutex);
+			update_ready = 1;
+			pthread_mutex_unlock(&update_mutex);
+		}
+	}
+	Update_clean();
+	return error;
+}
+static void* Update_thread(void* arg) { // checks, or downloads and unpacks the release found
+	pthread_mutex_lock(&update_mutex);
+	int download = update_download;
+	pthread_mutex_unlock(&update_mutex);
+
+	Https https = {.fd=-1, .stopping=Update_stopping};
+	int error = Https_init() ? kHttpsErrorNone : kHttpsErrorNetwork;
+	if (!error) error = download ? Update_install(&https) : Update_check(&https);
+	Https_close(&https);
+
+	pthread_mutex_lock(&update_mutex);
+	if (update_stop && !download) update_checked = 0; // stopped as the wifi went off, it checks once it is back
+	update_error = update_stop ? kHttpsErrorNone : error;
+	update_unpacking = 0;
+	update_state = kUpdateFinished;
+	update_version += 1;
+	pthread_mutex_unlock(&update_mutex);
+	return NULL;
+}
+
+// the update, started, stopped and shown by the main thread
+
+static void Update_init(void) {
+	snprintf(update_dir, sizeof(update_dir), "%s/update", Paths.userdataDir);
+	update_ready = exists(kUpdateInstaller);
+	Update_clean(); // of a download cut short
+}
+static void Update_start(int download) { // call while idle
+	update_download = download;
+	if (!download) update_checked = 1;
+	update_stop = 0;
+	update_error = kHttpsErrorNone;
+	update_done = 0;
+	update_state = kUpdateRunning;
+	update_version += 1;
+	pthread_create(&update_thread, NULL, &Update_thread, NULL);
+}
+static int Update_isIdle(void) {
+	pthread_mutex_lock(&update_mutex);
+	int idle = update_state==kUpdateIdle;
+	pthread_mutex_unlock(&update_mutex);
+	return idle;
+}
+static int Update_isRunning(void) { // the launcher stays awake meanwhile
+	pthread_mutex_lock(&update_mutex);
+	int running = update_state==kUpdateRunning;
+	pthread_mutex_unlock(&update_mutex);
+	return running;
+}
+static void Update_stop(void) {
+	pthread_mutex_lock(&update_mutex);
+	if (update_state==kUpdateRunning) update_stop = 1;
+	pthread_mutex_unlock(&update_mutex);
+}
+static void Update_autoCheck(void) { // once Settings shows with the wifi connected
+	if (update_ready || !isWifiOn() || !Update_isIdle()) return;
+	if (!update_checked && isWifiConnected()) Update_start(0);
+}
+static int Update_getAction(void) { // what A does on its row
+	int wifi_on = isWifiOn();
+	pthread_mutex_lock(&update_mutex);
+	int action = kUpdateActionNone;
+	if (update_ready) action = kUpdateActionRestart; // needs no wifi
+	else if (!wifi_on) action = kUpdateActionNone;
+	else if (update_state!=kUpdateIdle) action = update_state==kUpdateRunning && update_download && !update_unpacking ? kUpdateActionStop : kUpdateActionNone;
+	else if (update_error) action = update_download ? kUpdateActionUpdate : kUpdateActionCheck;
+	else if (update_newer) action = kUpdateActionUpdate;
+	else if (update_checked) action = kUpdateActionCheck;
+	pthread_mutex_unlock(&update_mutex);
+	return action;
+}
+static char* Update_getStatus(char* status, int size) { // of its row in Settings
+	int wifi_on = isWifiOn();
+	int connected = isWifiConnected();
+	pthread_mutex_lock(&update_mutex);
+	if (update_ready) snprintf(status, size, "Restart to install");
+	else if (!wifi_on) snprintf(status, size, "Needs WiFi");
+	else if (update_state!=kUpdateIdle && !update_download) snprintf(status, size, "Checking");
+	else if (update_state!=kUpdateIdle && update_unpacking) snprintf(status, size, "Preparing");
+	else if (update_state!=kUpdateIdle) snprintf(status, size, "Downloading %i%%", (int)((long long)update_done * 100 / update_release.size));
+	else if (update_error) snprintf(status, size, "%s", update_error>=kUpdateErrorBattery ? update_errors[update_error-kUpdateErrorBattery] : https_errors[update_error]);
+	else if (update_newer) snprintf(status, size, "%s available", update_release.tag);
+	else if (update_checked) snprintf(status, size, "Up to date");
+	else snprintf(status, size, "%s", connected ? "Checking" : "Not connected"); // Update_autoCheck() checks once connected
+	pthread_mutex_unlock(&update_mutex);
+	return status;
+}
+static void Update_press(void) { // A on its row
+	int action = Update_getAction();
+	if (action==kUpdateActionRestart) queueNext("shutdown -r"); // launch.sh runs it once MiniUI quits, then the system's runtime.sh hands over to the installer
+	else if (action==kUpdateActionStop) Update_stop();
+	else if (action==kUpdateActionCheck) Update_start(0);
+	else if (action==kUpdateActionUpdate) {
+		if (!isCharging() && exists("/tmp/battery") && getInt("/tmp/battery")<kUpdateMinCharge) { // keymon writes the charge
+			update_download = 1; // A tries the download again
+			update_error = kUpdateErrorBattery;
+			update_version += 1;
+		}
+		else Update_start(1);
+	}
+}
+static int Update_update(void) { // each frame: joins a finished thread, returns 1 when the status changed
+	pthread_mutex_lock(&update_mutex);
+	int finished = update_state==kUpdateFinished;
+	int changed = update_version!=update_shown_version;
+	update_shown_version = update_version;
+	pthread_mutex_unlock(&update_mutex);
+	if (finished) {
+		pthread_join(update_thread, NULL);
+		pthread_mutex_lock(&update_mutex);
+		update_state = kUpdateIdle;
+		pthread_mutex_unlock(&update_mutex);
+		changed = 1;
+	}
+	return changed;
+}
+static int Update_quit(void) { // 1 when its thread ended, else it still uses https
+	Update_stop();
+	int joined = Update_isIdle();
+	for (int i=0; !joined; i++) { // a download stops within kHttpPoll, a name lookup may take longer, then the exit ends it; miniunz can't stop, it is waited for
+		pthread_mutex_lock(&update_mutex);
+		int finished = update_state==kUpdateFinished;
+		int unpacking = update_unpacking;
+		pthread_mutex_unlock(&update_mutex);
+		if (finished) {
+			pthread_join(update_thread, NULL);
+			joined = 1;
+		}
+		else if (i<300 || unpacking) SDL_Delay(10);
+		else break;
+	}
+	return joined;
 }
 
 ///////////////////////////////////////
@@ -3447,13 +3898,14 @@ enum {
 	kSettingNtp,
 	kSettingPowerSave,
 	kSettingScraper,
+	kSettingUpdate,
 	kSettingBrightness,
 	kSettingVolume,
 	kSettingPowerButton,
 	kSettingAutoSleep,
 	kSettingInfo,
 };
-#define kSettingCount 12
+#define kSettingCount 13
 #define kAutoSleepCount 3
 static char* auto_sleeps[kAutoSleepCount] = {"30 sec", "60 sec", "Off"}; // as GetAutoSleep() counts them
 
@@ -3478,7 +3930,6 @@ static char password[kMaxPassword+1];
 static int key_layer = 0;
 static int key_row = 0;
 static int key_col = 0; // the space key spans several columns
-static char release[256];
 
 static SDL_Surface* pill_dark_gray;
 static SDL_Surface* pill_menu;
@@ -3587,17 +4038,18 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 	int wifi_on = isWifiOn();
 	if (wifi_on) Wifi_updateStatus();
 
-	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Power save", "Scraper", "Brightness", "Volume", "Power button", "Auto sleep", "Info"};
+	char* labels[kSettingCount] = {"WiFi", "Network", "IP", "FTP", "NTP", "Power save", "Scraper", "Update", "Brightness", "Volume", "Power button", "Auto sleep", "Info"};
 	int rows[kSettingCount];
 	int count = Settings_getRows(rows);
 	for (int j=0; j<Screen.main.list.row_count && settings_start+j<count; j++) {
 		int i = rows[settings_start+j];
 		int selected = i==settings_selected;
-		int disabled = i==kSettingScraper && !wifi_on; // grayed out, it needs wifi
+		int disabled = (i==kSettingScraper && !wifi_on) || (i==kSettingUpdate && !wifi_on && !update_ready); // grayed out, it needs wifi
 
 		char* value = NULL;
 		char ip[16];
 		char covers[64];
+		char update[64];
 		int covers_done;
 		int covers_total;
 		int bar_value = -1;
@@ -3611,6 +4063,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 			case kSettingNtp: value = Wifi_isNtpOn() ? "On" : "Off"; break;
 			case kSettingPowerSave: value = Wifi_isPowerSaveOn() ? "On" : "Off"; break;
 			case kSettingScraper: value = wifi_on ? Covers_getStatus(-1, 1, covers, sizeof(covers), &covers_done, &covers_total) : "Needs WiFi"; break;
+			case kSettingUpdate: value = Update_getStatus(update, sizeof(update)); break;
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
 			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
 			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
@@ -3868,6 +4321,7 @@ int main (int argc, char *argv[]) {
 	Carousel_init();
 	Settings_init();
 	Covers_init();
+	Update_init();
 	
 	Menu_init();
 	
@@ -3933,6 +4387,9 @@ int main (int argc, char *argv[]) {
 				else if (settings_selected==kSettingScraper && isWifiOn()) {
 					page = kPageScraper;
 					Scraper_open();
+				}
+				else if (settings_selected==kSettingUpdate) {
+					Update_press();
 				}
 				else if (settings_selected==kSettingNetwork) {
 					page = kPageNetworks;
@@ -4145,6 +4602,8 @@ int main (int argc, char *argv[]) {
 		if (Carousel_turn(dt)) dirty = 1;
 		if (page==kPageGames && !launch_start && Carousel_load()) dirty = 1;
 		if (Covers_update() && (page==kPageSettings || page==kPageScraper)) dirty = 1;
+		if (page==kPageSettings) Update_autoCheck();
+		if (Update_update() && page==kPageSettings) dirty = 1;
 
 		unsigned long now = SDL_GetTicks();
 		if (Input_anyPressed()) cancel_start = now;
@@ -4176,7 +4635,7 @@ int main (int argc, char *argv[]) {
 		}
 
 		int sleep_delay = getAutosleepDelay(); // 0:never
-		if (sleep_delay && now-cancel_start>=sleep_delay && preventAutosleep()) cancel_start = now;
+		if (sleep_delay && now-cancel_start>=sleep_delay && (preventAutosleep() || Update_isRunning())) cancel_start = now; // a download would stop
 
 		if ((sleep_delay && now-cancel_start>=sleep_delay) || Input_justReleased(kButtonSleep)) // || Input_justPressed(kButtonMenu))
 		{
@@ -4304,6 +4763,9 @@ int main (int argc, char *argv[]) {
 				else if (settings_selected==kSettingNetwork || (settings_selected==kSettingScraper && isWifiOn())) {
 					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A","OPEN", NULL }, 1);
 				}
+				else if (settings_selected==kSettingUpdate && Update_getAction()) {
+					GFX_blitButtonGroup(screen, (char*[]){ "B","BACK", "A",update_actions[Update_getAction()], NULL }, 1);
+				}
 				else if (settings_selected==kSettingBrightness || settings_selected==kSettingVolume) {
 					GFX_blitButtonGroup(screen, (char*[]){ "LEFT/RIGHT","CHANGE", NULL }, 1); // no room for B next to POWER OFF
 				}
@@ -4370,7 +4832,9 @@ int main (int argc, char *argv[]) {
 	SDL_FillRect(screen, NULL, 0);
 	SDL_Flip(screen);
 
-	Covers_quit();
+	int covers_ended = Covers_quit();
+	int update_ended = Update_quit();
+	if (covers_ended && update_ended && https_ready) Https_quit(); // else a thread still uses it, the exit ends it
 	Menu_quit();
 	Settings_quit();
 	Carousel_quit();

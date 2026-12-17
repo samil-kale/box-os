@@ -424,6 +424,7 @@ static int do_extract_currentfile(uf,popt_extract_without_path,popt_overwrite,pa
             if (fout==NULL)
             {
                 printf("error opening %s\n",write_filename);
+                err=UNZ_ERRNO; /* box-os: a file not written is an error */
             }
         }
 
@@ -449,7 +450,11 @@ static int do_extract_currentfile(uf,popt_extract_without_path,popt_overwrite,pa
             }
             while (err>0);
             if (fout)
-                    fclose(fout);
+                    if (fclose(fout)!=0 && err==0) /* box-os: the last of a file is written as it closes */
+                    {
+                        printf("error in writing extracted file\n");
+                        err=UNZ_ERRNO;
+                    }
 
             if (err==0)
                 change_file_date(write_filename,file_info.dosDate,
@@ -489,9 +494,10 @@ static int do_extract(uf,opt_extract_without_path,opt_overwrite,password)
 
     for (i=0;i<gi.number_entry;i++)
     {
-        if (do_extract_currentfile(uf,&opt_extract_without_path,
+        err = do_extract_currentfile(uf,&opt_extract_without_path,
                                       &opt_overwrite,
-                                      password) != UNZ_OK)
+                                      password);
+        if (err!=UNZ_OK)
             break;
 
         if ((i+1)<gi.number_entry)
@@ -505,7 +511,7 @@ static int do_extract(uf,opt_extract_without_path,opt_overwrite,password)
         }
     }
 
-    return 0;
+    return err; /* box-os: was 0, the exit status says whether every file was extracted */
 }
 
 static int do_extract_onefile(uf,filename,opt_extract_without_path,opt_overwrite,password)

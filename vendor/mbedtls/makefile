@@ -1,5 +1,5 @@
-# Mbed TLS 3.6.8, the include and library folders of its release with their default config,
-# built as one static library for the https client of MiniUI
+# Mbed TLS 3.6.8, the include and library folders of its release with their default config and threading on,
+# built as one static library for the https client of MiniUI, which the scraper and the update use at once
 # library/Makefile would also need the release's scripts and tests folders
 
 ifeq (,$(CROSS_COMPILE))

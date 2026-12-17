@@ -76,6 +76,7 @@ payload:
 	cp ./src/say/say ./build/PAYLOAD/.system/bin/
 	cp ./src/blank/blank ./build/PAYLOAD/.system/bin/
 	cp ./src/powersave/powersave ./build/PAYLOAD/.system/bin/
+	cp ./vendor/minizip/miniunz ./build/PAYLOAD/.system/bin/
 	cp ./src/say/say ./build/PAYLOAD/miyoo354/app/
 	cp ./src/blank/blank ./build/PAYLOAD/miyoo354/app/
 	cp ./vendor/minizip/miniunz ./build/PAYLOAD/miyoo354/app/

@@ -2204,7 +2204,7 @@
  *
  * Uncomment this to enable pthread mutexes.
  */
-//#define MBEDTLS_THREADING_PTHREAD
+#define MBEDTLS_THREADING_PTHREAD // box-os: the scraper and the update use https in threads of their own
 
 /**
  * \def MBEDTLS_USE_PSA_CRYPTO
@@ -3795,7 +3795,7 @@
  *
  * Enable this layer to allow use of mutexes within Mbed TLS
  */
-//#define MBEDTLS_THREADING_C
+#define MBEDTLS_THREADING_C // box-os: see MBEDTLS_THREADING_PTHREAD
 
 /**
  * \def MBEDTLS_TIMING_C

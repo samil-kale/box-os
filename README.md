@@ -27,6 +27,7 @@ It keeps the idea of [MiniUI](https://github.com/shauninman/MiniUI): fewer thing
 - **Recently Played** comes first once you have played a game.
 - **Sleeps on its own.** After 30 seconds without input in the launcher or a menu, or when you press POWER. Two minutes asleep and it switches off.
 - **WiFi when you want it.** Join networks with the on-screen keyboard, set the clock over NTP, copy files to the SD card with the built-in FTP server, and save battery with WiFi power save.
+- **Updates over WiFi.** *Settings › Update* shows when a newer release is out, downloads it and installs it on the next start.
 - **Clean names.** File extensions and region tags stay hidden, arcade ROMs show their full titles.
 
 <table>
@@ -85,7 +86,7 @@ The collection's RetroArch ports run in picoarch with the same in-game menu as e
 4. Copy your games into the folders in `Roms` and your BIOS files into `Bios`.
 5. Put the card into the Miyoo Mini Plus and switch it on. box-os installs itself, shows *Installation complete* and starts.
 
-**Updating:** extract just the `miyoo354` folder of a newer release onto the card and switch on. box-os shows *Updating* and replaces only itself: games, saves, BIOS files and settings stay.
+**Updating:** with WiFi on, *Settings › Update* shows whether a newer release is out. A downloads it, A again restarts and installs it. Without WiFi, extract just the `miyoo354` folder of a newer release onto the card and switch on. Either way box-os shows *Updating* and replaces only itself: games, saves, BIOS files and settings stay.
 
 ## Controls
 
@@ -116,6 +117,6 @@ box-os stands on the work of many people:
 - **[Onion](https://github.com/OnionUI/Onion)** and its **[Ports Collection](https://github.com/OnionUI/Ports-Collection)**: the ports and their shortcuts. The ports' launch scripts, the libraries the native ports need and cpuclock come from the **[RedOnion](https://github.com/Amiga500/Onion)** fork.
 - **[libretro-thumbnails](https://github.com/libretro-thumbnails)**: the box art the scraper loads.
 - **latency_reduction** by eggs: lower audio latency on the Miyoo Mini.
-- **[Mbed TLS](https://github.com/Mbed-TLS/mbedtls)** for the scraper's HTTPS and **[MiniZip](http://www.winimage.com/zLibDll/minizip.html)** for the installer.
+- **[Mbed TLS](https://github.com/Mbed-TLS/mbedtls)** for the HTTPS of the scraper and the update, and **[MiniZip](http://www.winimage.com/zLibDll/minizip.html)** for the installer and the update.
 
 box-os ships no games, BIOS files or box art.
