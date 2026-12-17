@@ -3375,15 +3375,14 @@ static int Covers_getMissing(int index) { // of a system, of all with -1
 	pthread_mutex_unlock(&covers_mutex);
 	return missing;
 }
-static char* Covers_getStatus(int index, int settings, char* status, int size, int* done, int* total) { // of a system's row, of all with -1, settings: of the row in Settings, done: of the bar, -1 without
+static char* Covers_getStatus(int index, int settings, char* status, int size, int* done, int* total) { // of a system's row, of all with -1, settings: of the row in Settings, of the whole load, done: of the bar, -1 without
 	Covers_ensureScanned();
 	pthread_mutex_lock(&covers_mutex);
 	*done = -1;
 	*total = 0;
 	int loading = covers_state==kCoversLoading;
 	CoverSystem* sys = index>=0 ? &covers_systems[index] : NULL;
-	if (loading && settings) snprintf(status, size, "Loading %i/%i", covers_done, covers_total);
-	else if (loading && !sys && covers_target<0) {
+	if (loading && !sys && (settings || covers_target<0)) {
 		*done = covers_done;
 		*total = covers_total;
 	}
@@ -3814,15 +3813,21 @@ static int Update_getAction(void) { // what A does on its row
 	pthread_mutex_unlock(&update_mutex);
 	return action;
 }
-static char* Update_getStatus(char* status, int size) { // of its row in Settings
+static char* Update_getStatus(char* status, int size, int* done, int* total) { // of its row in Settings, done: of the bar, -1 without
 	int wifi_on = isWifiOn();
 	int connected = isWifiConnected();
+	*done = -1;
+	*total = 0;
 	pthread_mutex_lock(&update_mutex);
 	if (update_ready) snprintf(status, size, "Restart to install");
 	else if (!wifi_on) snprintf(status, size, "Needs WiFi");
 	else if (update_state!=kUpdateIdle && !update_download) snprintf(status, size, "Checking");
 	else if (update_state!=kUpdateIdle && update_unpacking) snprintf(status, size, "Preparing");
-	else if (update_state!=kUpdateIdle) snprintf(status, size, "Downloading %i%%", (int)((long long)update_done * 100 / update_release.size));
+	else if (update_state!=kUpdateIdle) {
+		*done = (long long)update_done * 100 / update_release.size; // in percent, the bytes would overflow the bar's math
+		*total = 100;
+		snprintf(status, size, "%i%%", *done);
+	}
 	else if (update_error) snprintf(status, size, "%s", update_error>=kUpdateErrorBattery ? update_errors[update_error-kUpdateErrorBattery] : https_errors[update_error]);
 	else if (update_newer) snprintf(status, size, "%s available", update_release.tag);
 	else if (update_checked) snprintf(status, size, "Up to date");
@@ -4050,8 +4055,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 		char ip[16];
 		char covers[64];
 		char update[64];
-		int covers_done;
-		int covers_total;
+		char widest[32] = ""; // with a bar, as wide as the count next to it may get
 		int bar_value = -1;
 		int bar_min = 0;
 		int bar_max = 0;
@@ -4062,8 +4066,14 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 			case kSettingFtp: value = Wifi_isServiceOn("ftp") ? "On" : "Off"; break;
 			case kSettingNtp: value = Wifi_isNtpOn() ? "On" : "Off"; break;
 			case kSettingPowerSave: value = Wifi_isPowerSaveOn() ? "On" : "Off"; break;
-			case kSettingScraper: value = wifi_on ? Covers_getStatus(-1, 1, covers, sizeof(covers), &covers_done, &covers_total) : "Needs WiFi"; break;
-			case kSettingUpdate: value = Update_getStatus(update, sizeof(update)); break;
+			case kSettingScraper:
+				value = wifi_on ? Covers_getStatus(-1, 1, covers, sizeof(covers), &bar_value, &bar_max) : "Needs WiFi";
+				snprintf(widest, sizeof(widest), "%i/%i", bar_max, bar_max);
+				break;
+			case kSettingUpdate:
+				value = Update_getStatus(update, sizeof(update), &bar_value, &bar_max);
+				snprintf(widest, sizeof(widest), "%i%%", bar_max);
+				break;
 			case kSettingBrightness: bar_value = GetBrightness(); bar_min = MIN_BRIGHTNESS; bar_max = MAX_BRIGHTNESS; break;
 			case kSettingVolume: bar_value = GetVolume(); bar_min = MIN_VOLUME; bar_max = MAX_VOLUME; break;
 			case kSettingPowerButton: value = GetPowerButton() ? "Power off" : "Sleep"; break;
@@ -4081,10 +4091,18 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 		SDL_Surface* label_text = GFX_getText(labels[i], 2, disabled ? -1 : (selected ? 2 : 0));
 		SDL_Surface* value_text = value ? GFX_getText(value, 2, disabled ? -1 : (selected ? 1 : 3)) : NULL;
 		int value_width = value_text ? (value_text->w<max_value_width ? value_text->w : max_value_width) : 0;
+		int text_x = value_x;
+		if (bar_value>=0 && value_text) { // the count after the bar keeps the room of its widest, 0 being the widest digit, so the pill stays put while it counts
+			for (char* c=widest; *c; c++) if (isdigit((unsigned char)*c)) *c = '0';
+			SDL_Surface* room = GFX_getText(widest, 2, 3);
+			value_width = room->w>value_text->w ? room->w : value_text->w;
+			SDL_FreeSurface(room);
+			text_x = value_x + Screen.settings.list.bar_width + Screen.settings.networks.gap + value_width - value_text->w;
+		}
 
 		if (selected) {
 			int width = (2 * Screen.main.list.ox) + label_text->w;
-			if (bar_value>=0) width = value_x + Screen.settings.list.bar_width + Screen.main.list.ox - x;
+			if (bar_value>=0) width = value_x + Screen.settings.list.bar_width + (value_text ? Screen.settings.networks.gap + value_width : 0) + Screen.main.list.ox - x;
 			else if (value_text) width = value_x + value_width + Screen.main.list.ox - x;
 			GFX_blitPillShape(surface, pill_menu, SDL_MapRGB(surface->format, WHITE_TRIAD), x, pill_y, width);
 		}
@@ -4092,7 +4110,7 @@ static void Settings_blit(SDL_Surface* surface, int group_width) {
 		SDL_BlitSurface(label_text, NULL, surface, &(SDL_Rect){x+Screen.main.list.ox,y+Screen.main.list.oy});
 		SDL_FreeSurface(label_text);
 		if (value_text) {
-			SDL_BlitSurface(value_text, &(SDL_Rect){0,0,max_value_width,value_text->h}, surface, &(SDL_Rect){value_x,y+Screen.main.list.oy});
+			SDL_BlitSurface(value_text, &(SDL_Rect){0,0,max_value_width,value_text->h}, surface, &(SDL_Rect){text_x,y+Screen.main.list.oy});
 			SDL_FreeSurface(value_text);
 		}
 		if (bar_value>=0) blitBar(surface, value_x, pill_y + ((pill_menu->h - Screen.group.bar.height) / 2), bar_value, bar_min, bar_max, selected);
