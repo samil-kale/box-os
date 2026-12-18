@@ -67,7 +67,7 @@ Every game shows its cover on the box. There are two ways to get them:
 
 The tag in parentheses picks the emulator, the rest of the name is yours: `Roms/Super Nintendo (SFC)` works just as well and shows as *Super Nintendo*.
 
-BIOS files go into `Bios/<tag>`, for example `Bios/PS`. [`Bios/_checksums.md5`](sdcard/Bios/_checksums.md5) lists every file box-os knows and its checksum. Arcade ROMs larger than 50 MB load with a swap file.
+BIOS files go into `Bios/<tag>`, for example `Bios/PS`. [`Bios/_checksums.md5`](sdcard/Bios/_checksums.md5) lists every file box-os knows and its checksum. Arcade ROMs larger than 50 MB load with a swap file. The first start of such a Neo Geo game also writes a cache of about 80 MB to `.userdata/.neogeo-cache` on the card, so the next ones are much faster. The cache of a deleted game goes when another game writes its own.
 
 ## Ports
 

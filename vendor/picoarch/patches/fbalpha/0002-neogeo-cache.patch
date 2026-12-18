@@ -1,0 +1,692 @@
+diff --git a/src/burn/burn.h b/src/burn/burn.h
+index 8de2917..4984009 100644
+--- a/src/burn/burn.h
++++ b/src/burn/burn.h
+@@ -29,6 +29,7 @@ extern TCHAR szAppSamplesPath[MAX_PATH];
+ extern TCHAR szAppHDDPath[MAX_PATH];
+ extern TCHAR szAppBlendPath[MAX_PATH];
+ extern TCHAR szAppEEPROMPath[MAX_PATH];
++extern TCHAR szAppCachePath[MAX_PATH];
+ 
+ // Macro to determine the size of a struct up to and including "member"
+ #define STRUCT_SIZE_HELPER(type, member) offsetof(type, member) + sizeof(((type*)0)->member)
+@@ -101,6 +102,9 @@ enum BurnCartrigeCommand { CART_INIT_START, CART_INIT_END, CART_EXIT };
+ // Application-defined rom loading function
+ extern INT32 (__cdecl *BurnExtLoadRom)(UINT8* Dest, INT32* pnWrote, INT32 i);
+ 
++// CRC32 of the CRC32s of the ROMs it loads, without the BIOS
++extern UINT32 nBurnRomsCrc;
++
+ // Application-defined progress indicator functions
+ extern INT32 (__cdecl *BurnExtProgressRangeCallback)(double dProgressRange);
+ extern INT32 (__cdecl *BurnExtProgressUpdateCallback)(double dProgress, const TCHAR* pszText, bool bAbs);
+diff --git a/src/burn/drv/neogeo/d_neogeo.cpp b/src/burn/drv/neogeo/d_neogeo.cpp
+index 71d02d7..0ef4e77 100644
+--- a/src/burn/drv/neogeo/d_neogeo.cpp
++++ b/src/burn/drv/neogeo/d_neogeo.cpp
+@@ -1477,6 +1477,10 @@ static void PCM2DecryptP()
+ 
+ static void PCM2DecryptV(INT32 size, INT32 bit)
+ {
++	if (NeoCacheADPCMROM) {	// decrypted already
++		return;
++	}
++
+ 	for (INT32 i = 0; i < size / 2; i += (2 << bit)) {
+ 		UINT16 buffer[8];
+ 		memmove(buffer, ((UINT16*)(YM2610ADPCMAROM[nNeoActiveSlot])) + i, 16);
+@@ -1488,6 +1492,10 @@ static void PCM2DecryptV(INT32 size, INT32 bit)
+ 
+ static void PCM2DecryptV2(const PCM2DecryptV2Info* const pInfo)
+ {
++	if (NeoCacheADPCMROM) {	// decrypted already
++		return;
++	}
++
+ 	// Decrypt V-ROMs
+ 
+ 	UINT8* pTemp = (UINT8*)BurnMalloc(0x01000000);
+diff --git a/src/burn/drv/neogeo/neo_cache.cpp b/src/burn/drv/neogeo/neo_cache.cpp
+new file mode 100644
+index 0000000..697ff6d
+--- /dev/null
++++ b/src/burn/drv/neogeo/neo_cache.cpp
+@@ -0,0 +1,245 @@
++// Neo Geo -- cache for the decoded sprites and the ADPCM samples
++//
++// The big games need more memory than small devices have. Loading one from its archive clears, loads, decrypts, decodes
++// and scans all of its sprites, and each of these steps swaps them out and in again.
++// So the first start writes the result to a file in szAppCachePath, a slice of the sprites at a time, and from then on
++// the file is mapped: the kernel reads the parts the game uses and drops them without having to swap them out.
++
++#include "neogeo.h"
++
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <unistd.h>
++
++#define NEO_CACHE_ID		"NEOCACHE"
++#define NEO_CACHE_VERSION	2								// raise it when the decoded data changes
++// Sprite data in memory while the file is written. Every slice of a game with encrypted sprites reads all of its ROMs, so it gets fewer.
++#define NEO_CACHE_SLICE		((BurnDrvGetHardwareCode() & (HARDWARE_SNK_CMC42 | HARDWARE_SNK_CMC50)) ? 0x2000000 : 0x1000000)
++#define NEO_CACHE_PAGE(n)	(((n) + 0x0FFF) & ~0x0FFF)		// each part of the file starts at a page
++
++// The file: this header, the sprites, the tile attributes, the text layer if it comes from the C ROMs, the samples
++struct NeoCacheHeader {
++	char szID[8];
++	UINT32 nVersion;
++	UINT32 nRomsCrc;
++	UINT32 nSpriteSize;
++	UINT32 nTextSize;
++	UINT32 nADPCMSize;
++};
++
++UINT8* NeoCacheSpriteROM = NULL;
++UINT8* NeoCacheTileAttrib = NULL;
++UINT8* NeoCacheTextROM = NULL;
++UINT8* NeoCacheADPCMROM = NULL;
++
++static NeoCacheHeader Header;
++
++static UINT8* pCache = NULL;
++static UINT32 nCacheSize = 0;
++
++static char szCacheName[MAX_PATH + 64];
++static char szCacheTemp[MAX_PATH + 64];
++static INT32 nCacheFile = -1;								// open while the cache is written
++
++static UINT32 NeoCacheTextOffset()
++{
++	return NEO_CACHE_PAGE(sizeof(Header)) + Header.nSpriteSize + NEO_CACHE_PAGE(Header.nSpriteSize >> 7);
++}
++
++static UINT32 NeoCacheADPCMOffset()
++{
++	return NeoCacheTextOffset() + NEO_CACHE_PAGE(Header.nTextSize);
++}
++
++// Writable, as the memory it replaces, but what is written stays in memory
++static bool NeoCacheMap(INT32 nFile, UINT32 nSize)
++{
++	void* pMap = mmap(NULL, nSize, PROT_READ | PROT_WRITE, MAP_PRIVATE, nFile, 0);
++	if (pMap == MAP_FAILED) {
++		return false;
++	}
++
++	pCache = (UINT8*)pMap;
++	nCacheSize = nSize;
++
++	NeoCacheSpriteROM = pCache + NEO_CACHE_PAGE(sizeof(Header));
++	NeoCacheTileAttrib = NeoCacheSpriteROM + Header.nSpriteSize;
++	NeoCacheTextROM = pCache + NeoCacheTextOffset();
++
++	return true;
++}
++
++static bool NeoCacheWrite(const UINT8* pData, UINT32 nSize)
++{
++	while (nSize) {
++		ssize_t nWritten = write(nCacheFile, pData, nSize);
++		if (nWritten <= 0) {
++			return false;
++		}
++		pData += nWritten;
++		nSize -= nWritten;
++	}
++
++	return true;
++}
++
++static bool NeoCacheWritePart(const UINT8* pData, UINT32 nSize)
++{
++	static const UINT8 nPadding[0x1000] = { 0, };
++
++	return NeoCacheWrite(pData, nSize) && NeoCacheWrite(nPadding, NEO_CACHE_PAGE(nSize) - nSize);
++}
++
++static bool NeoCacheWriteSprites(NeoGameInfo* pInfo)
++{
++	struct BurnRomInfo ri;
++	UINT32 nPair = 0, nSlice = 0;
++	bool bOK = false;
++
++	// A slice holds whole pairs of ROMs
++	for (INT32 i = 0; i < pInfo->nSpriteNum; i++) {
++		BurnDrvGetRomInfo(&ri, pInfo->nSpriteOffset + i);
++		if (ri.nLen * 2 > nPair) {
++			nPair = ri.nLen * 2;
++		}
++	}
++	if (nPair == 0) {
++		return false;
++	}
++	while (nSlice < NEO_CACHE_SLICE) {
++		nSlice += nPair;
++	}
++
++	UINT8* pSlice = BurnMalloc(nSlice);
++	UINT8* pAttrib = BurnMalloc(Header.nSpriteSize >> 7);
++	UINT8* pText = BurnMalloc(Header.nTextSize + 1);
++
++	if (pSlice && pAttrib && pText) {
++		bOK = NeoCacheWritePart((UINT8*)&Header, sizeof(Header));
++
++		for (UINT32 nStart = 0; nStart < Header.nSpriteSize && bOK; nStart += nSlice) {
++			UINT32 nLen = (Header.nSpriteSize - nStart < nSlice) ? (Header.nSpriteSize - nStart) : nSlice;
++
++			memset(pSlice, 0, nSlice);
++			if (NeoLoadSprites(pInfo->nSpriteOffset, pInfo->nSpriteNum, pSlice, Header.nSpriteSize, nStart, nStart + nLen)) {
++				bOK = false;
++				break;
++			}
++
++			// The text layer is at the end of the C ROMs
++			if (Header.nTextSize && nStart + nLen == Header.nSpriteSize) {
++				NeoCMCExtractSData(pSlice, pText, nLen, Header.nTextSize);
++			}
++
++			NeoDecodeSprites(pSlice, nLen);
++			NeoFindTransparentTiles(pSlice, pAttrib + (nStart >> 7), nLen >> 7);
++
++			bOK = NeoCacheWritePart(pSlice, nLen);
++		}
++
++		bOK = bOK && NeoCacheWritePart(pAttrib, Header.nSpriteSize >> 7) && NeoCacheWritePart(pText, Header.nTextSize);
++	}
++
++	BurnFree(pText);
++	BurnFree(pAttrib);
++	BurnFree(pSlice);
++
++	return bOK;
++}
++
++// Maps the cache of the active game, and writes it first if there is none. NeoCacheFinish() adds the samples to a new one.
++// Returns false if the game has to load without a cache.
++bool NeoCacheInit(NeoGameInfo* pInfo, UINT32 nSpriteSize, UINT32 nTextSize, UINT32 nADPCMSize)
++{
++	if (szAppCachePath[0] == 0) {
++		return false;
++	}
++
++	// Bootlegs descramble the encoded sprites in pInitialise, the sprites of the PCBs are scrambled across all ROMs
++	if ((BurnDrvGetFlags() & BDF_BOOTLEG) || (BurnDrvGetHardwareCode() & HARDWARE_PUBLIC_MASK) == HARDWARE_SNK_DEDICATED_PCB) {
++		return false;
++	}
++
++	memset(&Header, 0, sizeof(Header));
++	memcpy(Header.szID, NEO_CACHE_ID, sizeof(Header.szID));
++	Header.nVersion = NEO_CACHE_VERSION;
++	Header.nRomsCrc = nBurnRomsCrc;
++	Header.nSpriteSize = nSpriteSize;
++	Header.nTextSize = (pInfo->nTextOffset == -1) ? nTextSize : 0;
++	Header.nADPCMSize = nADPCMSize;
++
++	UINT32 nSize = NeoCacheADPCMOffset() + NEO_CACHE_PAGE(nADPCMSize);
++
++	snprintf(szCacheName, sizeof(szCacheName), "%s%s.cache", szAppCachePath, BurnDrvGetTextA(DRV_NAME));
++	snprintf(szCacheTemp, sizeof(szCacheTemp), "%s%s.tmp", szAppCachePath, BurnDrvGetTextA(DRV_NAME));
++
++	INT32 nFile = open(szCacheName, O_RDONLY);
++	if (nFile >= 0) {
++		NeoCacheHeader Found;
++		struct stat st;
++
++		bool bMapped = read(nFile, &Found, sizeof(Found)) == sizeof(Found) && memcmp(&Found, &Header, sizeof(Header)) == 0
++			&& fstat(nFile, &st) == 0 && (UINT32)st.st_size == nSize && NeoCacheMap(nFile, nSize);
++		close(nFile);
++
++		if (bMapped) {
++			NeoCacheADPCMROM = pCache + NeoCacheADPCMOffset();
++			return true;
++		}
++
++		unlink(szCacheName);								// of other ROMs or another version
++	}
++
++	struct statvfs fs;
++	if (statvfs(szAppCachePath, &fs) || (UINT64)fs.f_bavail * fs.f_frsize < nSize) {
++		bprintf(PRINT_IMPORTANT, _T("No space for the cache, %u MB needed\n"), nSize >> 20);
++		return false;
++	}
++
++	nCacheFile = open(szCacheTemp, O_RDWR | O_CREAT | O_TRUNC, 0644);
++	if (nCacheFile < 0) {
++		return false;
++	}
++
++	if (NeoCacheWriteSprites(pInfo) && NeoCacheMap(nCacheFile, NeoCacheADPCMOffset())) {
++		return true;
++	}
++
++	NeoCacheFinish(NULL);
++
++	return false;
++}
++
++// Adds the samples to a new cache, or drops it without any. The first frame calls it, as some drivers decrypt the samples after loading them.
++// Only a complete cache gets its name, so a start that is cut off leaves none behind.
++void NeoCacheFinish(UINT8* pADPCM)
++{
++	if (nCacheFile < 0) {
++		return;
++	}
++
++	bool bOK = pADPCM && NeoCacheWritePart(pADPCM, Header.nADPCMSize) && fsync(nCacheFile) == 0;
++
++	if (close(nCacheFile)) {
++		bOK = false;
++	}
++	nCacheFile = -1;
++
++	if (!bOK || rename(szCacheTemp, szCacheName)) {
++		unlink(szCacheTemp);
++	}
++}
++
++void NeoCacheExit()
++{
++	NeoCacheFinish(NULL);
++
++	if (pCache) {
++		munmap(pCache, nCacheSize);
++		pCache = NULL;
++	}
++
++	NeoCacheSpriteROM = NeoCacheTileAttrib = NeoCacheTextROM = NeoCacheADPCMROM = NULL;
++}
+diff --git a/src/burn/drv/neogeo/neo_decrypt.cpp b/src/burn/drv/neogeo/neo_decrypt.cpp
+index 27a8ec1..c353278 100644
+--- a/src/burn/drv/neogeo/neo_decrypt.cpp
++++ b/src/burn/drv/neogeo/neo_decrypt.cpp
+@@ -504,7 +504,8 @@ inline static void cmc_xor(UINT8 *r0, UINT8 *r1,
+ 	}
+ }
+ 
+-void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32 block_size, INT32 rom_size)
++// rom gets the decrypted data from start to end, the rest is skipped
++void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32 block_size, INT32 rom_size, INT32 start, INT32 end)
+ {
+ 	INT32 clamp_size, rpos;
+ 
+@@ -514,6 +515,8 @@ void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32
+ 	rom_size   >>= 2;
+ 	block_size >>= 2;
+ 	offset     >>= 2;
++	start      >>= 2;
++	end        >>= 2;
+ 
+ 	// special handling for games with 6 C ROMs
+ 	for (clamp_size = 1 << 30; clamp_size > rom_size; clamp_size >>= 1) { }
+@@ -544,7 +547,8 @@ void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32
+ 
+ 		baser ^= extra_xor;
+ 
+-		((UINT32*)rom)[baser] = ((UINT32*)buf)[rpos];
++		if (baser >= start && baser < end)
++			((UINT32*)rom)[baser - start] = ((UINT32*)buf)[rpos];
+ 	}
+ }
+ 
+diff --git a/src/burn/drv/neogeo/neo_run.cpp b/src/burn/drv/neogeo/neo_run.cpp
+index 790f9e2..4e4120f 100644
+--- a/src/burn/drv/neogeo/neo_run.cpp
++++ b/src/burn/drv/neogeo/neo_run.cpp
+@@ -682,7 +682,11 @@ static INT32 LoadRoms()
+ //		nSpriteSize[nNeoActiveSlot] = 0x5000000;
+ //	}
+ 
+-	NeoSpriteROM[nNeoActiveSlot] = (UINT8*)BurnMalloc(nSpriteSize[nNeoActiveSlot] < (nNeoTileMask[nNeoActiveSlot] << 7) ? ((nNeoTileMask[nNeoActiveSlot] + 1) << 7) : nSpriteSize[nNeoActiveSlot]);
++	if (NeoCacheInit(pInfo, nSpriteSize[nNeoActiveSlot], nNeoTextROMSize[nNeoActiveSlot], nYM2610ADPCMASize[nNeoActiveSlot])) {
++		NeoSpriteROM[nNeoActiveSlot] = NeoCacheSpriteROM;
++	} else {
++		NeoSpriteROM[nNeoActiveSlot] = (UINT8*)BurnMalloc(nSpriteSize[nNeoActiveSlot] < (nNeoTileMask[nNeoActiveSlot] << 7) ? ((nNeoTileMask[nNeoActiveSlot] + 1) << 7) : nSpriteSize[nNeoActiveSlot]);
++	}
+ 	if (NeoSpriteROM[nNeoActiveSlot] == NULL) {
+ 		return 1;
+ 	}
+@@ -706,7 +710,9 @@ static INT32 LoadRoms()
+ 	}
+ 
+ 	// Load sprite data
+-	NeoLoadSprites(pInfo->nSpriteOffset, pInfo->nSpriteNum, NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot]);
++	if (!NeoCacheSpriteROM) {
++		NeoLoadSprites(pInfo->nSpriteOffset, pInfo->nSpriteNum, NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot], 0, nSpriteSize[nNeoActiveSlot]);
++	}
+ 
+ 	NeoTextROM[nNeoActiveSlot] = (UINT8*)BurnMalloc(nNeoTextROMSize[nNeoActiveSlot]);
+ 	if (NeoTextROM[nNeoActiveSlot] == NULL) {
+@@ -718,6 +724,8 @@ static INT32 LoadRoms()
+ 		if (pInfo->nTextOffset != -1) {
+ 			// Load S ROM data
+ 			BurnLoadRom(NeoTextROM[nNeoActiveSlot], pInfo->nTextOffset, 1);
++		} else if (NeoCacheSpriteROM) {
++			memcpy(NeoTextROM[nNeoActiveSlot], NeoCacheTextROM, nNeoTextROMSize[nNeoActiveSlot]);
+ 		} else {
+ 			// Extract data from the end of C ROMS
+ 			BurnUpdateProgress(0.0, _T("Decrypting text layer graphics...")/*, BST_DECRYPT_TXT*/, 0);
+@@ -766,14 +774,16 @@ static INT32 LoadRoms()
+ 	NeoDecodeText(0, nNeoTextROMSize[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot], NeoTextROM[nNeoActiveSlot]);
+ 
+ 	// Decode sprite data
+-	NeoDecodeSprites(NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot]);
++	if (!NeoCacheSpriteROM) {
++		NeoDecodeSprites(NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot]);
++	}
+ 
+ 	if (pInfo->nADPCMANum) {
+ 		char* pName;
+ 		struct BurnRomInfo ri;
+ 		UINT8* pADPCMData;
+ 
+-		YM2610ADPCMAROM[nNeoActiveSlot]	= (UINT8*)BurnMalloc(nYM2610ADPCMASize[nNeoActiveSlot]);
++		YM2610ADPCMAROM[nNeoActiveSlot]	= NeoCacheADPCMROM ? NeoCacheADPCMROM : (UINT8*)BurnMalloc(nYM2610ADPCMASize[nNeoActiveSlot]);
+ 		if (YM2610ADPCMAROM[nNeoActiveSlot] == NULL) {
+ 			return 1;
+ 		}
+@@ -795,9 +805,14 @@ static INT32 LoadRoms()
+ 			pADPCMData = YM2610ADPCMAROM[nNeoActiveSlot] + 0x200000;
+  		}
+ 
+-		NeoLoadADPCM(pInfo->nADPCMOffset, pInfo->nADPCMANum, pADPCMData);
++		if (!NeoCacheADPCMROM) {
++			INT32 nRet = NeoLoadADPCM(pInfo->nADPCMOffset, pInfo->nADPCMANum, pADPCMData);
++			if (nRet) {
++				NeoCacheFinish(NULL);
++			}
++		}
+ 
+-		if (BurnDrvGetHardwareCode() & HARDWARE_SNK_SWAPV) {
++		if (!NeoCacheADPCMROM && (BurnDrvGetHardwareCode() & HARDWARE_SNK_SWAPV)) {
+ 			for (INT32 i = 0; i < 0x00200000; i++) {
+ 				UINT8 n = YM2610ADPCMAROM[nNeoActiveSlot][i];
+ 				YM2610ADPCMAROM[nNeoActiveSlot][i] = YM2610ADPCMAROM[nNeoActiveSlot][0x00200000 + i];
+@@ -4346,6 +4361,8 @@ INT32 NeoExit()
+ 			BurnFree(YM2610ADPCMAROM[nNeoActiveSlot]);
+ 			BurnFree(YM2610ADPCMBROM[nNeoActiveSlot]);
+ 		}
++
++		NeoCacheExit();
+ 	}
+ 
+ 	if (nNeoSystemType & NEO_SYS_CD) {
+@@ -4515,6 +4532,8 @@ INT32 NeoFrame()
+ {
+ 	//bprintf(0, _T("%X,"), SekReadWord(0x108)); // show game-id
+ 
++	NeoCacheFinish(YM2610ADPCMAROM[nNeoActiveSlot]);
++
+ 	if (NeoReset) {							   						// Reset machine
+ 		if (nNeoSystemType & NEO_SYS_CART) {
+ 			memset(Neo68KRAM, 0, 0x010000);
+diff --git a/src/burn/drv/neogeo/neo_sprite.cpp b/src/burn/drv/neogeo/neo_sprite.cpp
+index 3f94736..87859a5 100644
+--- a/src/burn/drv/neogeo/neo_sprite.cpp
++++ b/src/burn/drv/neogeo/neo_sprite.cpp
+@@ -120,6 +120,19 @@ INT32 NeoRenderSprites()
+ 	return 0;
+ }
+ 
++void NeoFindTransparentTiles(UINT8* pTile, UINT8* pAttrib, INT32 nNum)
++{
++	for (INT32 i = 0; i < nNum; i++) {
++		pAttrib[i] = 1;
++		for (INT32 j = i << 7; j < (i + 1) << 7; j++) {
++			if (pTile[j]) {
++				pAttrib[i] = 0;
++				break;
++			}
++		}
++	}
++}
++
+ void NeoUpdateSprites(INT32 nOffset, INT32 nSize)
+ {
+ 	for (INT32 i = nOffset & ~127; i < nOffset + nSize; i += 128) {
+@@ -207,19 +220,10 @@ INT32 NeoInitSprites(INT32 nSlot)
+ 	// Create a table that indicates if a tile is transparent
+ 	NeoTileAttrib[nSlot] = (UINT8*)BurnMalloc(nNeoTileMask[nSlot] + 1);
+ 
+-	for (INT32 i = 0; i < nNeoMaxTile[nSlot]; i++) {
+-		bool bTransparent = true;
+-		for (INT32 j = i << 7; j < (i + 1) << 7; j++) {
+-			if (NeoSpriteROM[nSlot][j]) {
+-				bTransparent = false;
+-				break;
+-			}
+-		}
+-		if (bTransparent) {
+-			NeoTileAttrib[nSlot][i] = 1;
+-		} else {
+-			NeoTileAttrib[nSlot][i] = 0;
+-		}
++	if (NeoCacheTileAttrib) {
++		memcpy(NeoTileAttrib[nSlot], NeoCacheTileAttrib, nNeoMaxTile[nSlot]);
++	} else {
++		NeoFindTransparentTiles(NeoSpriteROM[nSlot], NeoTileAttrib[nSlot], nNeoMaxTile[nSlot]);
+ 	}
+ 	for (UINT32 i = nNeoMaxTile[nSlot]; i < nNeoTileMask[nSlot] + 1; i++) {
+ 		NeoTileAttrib[nSlot][i] = 1;
+diff --git a/src/burn/drv/neogeo/neogeo.cpp b/src/burn/drv/neogeo/neogeo.cpp
+index c25fd0d..ac6926f 100644
+--- a/src/burn/drv/neogeo/neogeo.cpp
++++ b/src/burn/drv/neogeo/neogeo.cpp
+@@ -67,9 +67,11 @@ static void NeoPCBDataDecrypt(UINT8* dst, INT32 size)
+ }
+ 
+ // This function loads and pre-processes the sprite data
+-INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize)
++// pDest gets the data from nStart to nEnd, which has to begin and end at a pair of ROMs
++INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize, UINT32 nStart, UINT32 nEnd)
+ {
+ 	struct BurnRomInfo ri;
++	INT32 nRet = 0;
+ 
+ 	UINT32 nRomSize = 0;
+ 
+@@ -127,8 +129,8 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 					}
+ 				}
+ 			} else {
+-				BurnLoadRom(pBuf1 + 0, nOffset +     (i << 1), 2);
+-				BurnLoadRom(pBuf1 + 1, nOffset + 1 + (i << 1), 2);
++				nRet |= BurnLoadRom(pBuf1 + 0, nOffset +     (i << 1), 2);
++				nRet |= BurnLoadRom(pBuf1 + 1, nOffset + 1 + (i << 1), 2);
+ 			}
+ 
+ //			BurnUpdateProgress(0.0, _T("Decrypting graphics...")/*, BST_DECRYPT_GRA*/ , 0);
+@@ -142,7 +144,7 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 						NeoPCBDataDecrypt(pBuf1 + j, 0x400000);
+ 					}
+ //					BurnUpdateProgress(dProgress, NULL/*, 0*/, 0);
+-					NeoCMCDecrypt(nNeoProtectionXor, pDest, pBuf1 + j, i * (nRomSize * 2) + j, 0x400000, nSpriteSize);
++					NeoCMCDecrypt(nNeoProtectionXor, pDest, pBuf1 + j, i * (nRomSize * 2) + j, 0x400000, nSpriteSize, nStart, nEnd);
+ 				}
+ 			} else {
+ 				// The kof2k3 PCB has 96MB of graphics ROM, however the last 16MB are unused, and the protection/decryption hardware does not see them
+@@ -152,7 +154,7 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 					NeoKOFAddressDecrypt(pBuf2, pBuf1, j, j + 0x400000);
+ 					NeoPCBDataDecrypt(pBuf1 + j, 0x400000);
+ //					BurnUpdateProgress(dProgress, NULL, /*0,*/ 0);
+-					NeoCMCDecrypt(nNeoProtectionXor, pDest + 0x4000000, pBuf1 + j, j, 0x400000, 0x1000000);
++					NeoCMCDecrypt(nNeoProtectionXor, pDest + 0x4000000, pBuf1 + j, j, 0x400000, 0x1000000, 0, 0x1000000);
+ 				}
+ 			}
+ 		}
+@@ -174,10 +176,13 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 	
+ 		if (BurnDrvGetHardwareCode() & HARDWARE_SNK_SPRITE32) {
+ 			for (INT32 i = 0; i < (nNum >> 2); i++) {
+-				BurnLoadRom(pDest + nSpriteSize + 0, nOffset + 0 + (i << 2), 4);
+-				BurnLoadRom(pDest + nSpriteSize + 2, nOffset + 1 + (i << 2), 4);
+-				BurnLoadRom(pDest + nSpriteSize + 1, nOffset + 2 + (i << 2), 4);
+-				BurnLoadRom(pDest + nSpriteSize + 3, nOffset + 3 + (i << 2), 4);
++				if (nSpriteSize >= nStart && nSpriteSize < nEnd) {
++					UINT8* pPair = pDest + nSpriteSize - nStart;
++					nRet |= BurnLoadRom(pPair + 0, nOffset + 0 + (i << 2), 4);
++					nRet |= BurnLoadRom(pPair + 2, nOffset + 1 + (i << 2), 4);
++					nRet |= BurnLoadRom(pPair + 1, nOffset + 2 + (i << 2), 4);
++					nRet |= BurnLoadRom(pPair + 3, nOffset + 3 + (i << 2), 4);
++				}
+ 
+ 				BurnDrvGetRomInfo(&ri, nOffset + (i << 2));
+ 
+@@ -189,8 +194,10 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 			}
+ 		} else {
+ 			for (INT32 i = 0; i < (nNum >> 1); i++) {
+-				BurnLoadRom(pDest + nSpriteSize + 0, nOffset + (i << 1), 2);
+-				BurnLoadRom(pDest + nSpriteSize + 1, nOffset + 1 + (i << 1), 2);
++				if (nSpriteSize >= nStart && nSpriteSize < nEnd) {
++					nRet |= BurnLoadRom(pDest + nSpriteSize - nStart + 0, nOffset + (i << 1), 2);
++					nRet |= BurnLoadRom(pDest + nSpriteSize - nStart + 1, nOffset + 1 + (i << 1), 2);
++				}
+ 
+ 				BurnDrvGetRomInfo(&ri, nOffset + (i << 1));
+ 
+@@ -204,7 +211,7 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 	}
+ 
+ 	// Swap data for viewpoin, aof, ssideki, kotm2, more
+-	if (BurnDrvGetHardwareCode() & HARDWARE_SNK_SWAPC) {
++	if ((BurnDrvGetHardwareCode() & HARDWARE_SNK_SWAPC) && nStart == 0) {
+ 		UINT8* pBuf = (UINT8*)BurnMalloc(0x600000);
+ 
+ 		if (pBuf) {
+@@ -222,7 +229,7 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 		}
+ 	}
+ 
+-	return 0;
++	return nRet;
+ }
+ 
+ // ----------------------------------------------------------------------------
+@@ -363,11 +370,12 @@ INT32 NeoLoadADPCM(INT32 nOffset, INT32 nNum, UINT8* pDest)
+ 
+ 	BurnDrvGetRomInfo(&ri, nOffset);
+ 
++	INT32 nRet = 0;
+ 	for (INT32 i = 0; i < nNum; i++) {
+-		BurnLoadRom(pDest + ri.nLen * i, nOffset + i, 1);
++		nRet |= BurnLoadRom(pDest + ri.nLen * i, nOffset + i, 1);
+ 	}
+ 
+-	return 0;
++	return nRet;
+ }
+ 
+ // This function fills the screen with the first palette entry
+diff --git a/src/burn/drv/neogeo/neogeo.h b/src/burn/drv/neogeo/neogeo.h
+index 9a0731a..d57afa0 100644
+--- a/src/burn/drv/neogeo/neogeo.h
++++ b/src/burn/drv/neogeo/neogeo.h
+@@ -42,7 +42,7 @@ extern NEO_CALLBACK* NeoCallbackActive;
+ // neogeo.cpp
+ void NeoClearScreen();
+ INT32 NeoLoadCode(INT32 nOffset, INT32 nNum, UINT8* pDest);
+-INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize);
++INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize, UINT32 nStart, UINT32 nEnd);
+ INT32 NeoLoadADPCM(INT32 nOffset, INT32 nNum, UINT8* pDest);
+ 
+ void NeoDecodeSprites(UINT8* pDest, INT32 nSize);
+@@ -140,18 +140,29 @@ extern INT32 nNeoMaxTile[MAX_SLOT];
+ 
+ extern INT32 nSliceStart, nSliceEnd, nSliceSize;
+ 
++void NeoFindTransparentTiles(UINT8* pTile, UINT8* pAttrib, INT32 nNum);
+ void NeoUpdateSprites(INT32 nOffset, INT32 nSize);
+ void NeoSetSpriteSlot(INT32 nSlot);
+ INT32 NeoInitSprites(INT32 nSlot);
+ void NeoExitSprites(INT32 nSlot);
+ INT32 NeoRenderSprites();
+ 
++// neo_cache.cpp
++extern UINT8* NeoCacheSpriteROM;
++extern UINT8* NeoCacheTileAttrib;
++extern UINT8* NeoCacheTextROM;
++extern UINT8* NeoCacheADPCMROM;
++
++bool NeoCacheInit(NeoGameInfo* pInfo, UINT32 nSpriteSize, UINT32 nTextSize, UINT32 nADPCMSize);
++void NeoCacheFinish(UINT8* pADPCM);
++void NeoCacheExit();
++
+ // neo_decrypt.cpp
+ extern UINT8 nNeoProtectionXor;
+ 
+ void NeoCMC42Init();
+ void NeoCMC50Init();
+-void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32 block_size, INT32 rom_size);
++void NeoCMCDecrypt(INT32 extra_xor, UINT8* rom, UINT8* buf, INT32 offset, INT32 block_size, INT32 rom_size, INT32 start, INT32 end);
+ void NeoCMCExtractSData(UINT8* rom, UINT8* sdata, INT32 rom_size, INT32 sdata_size);
+ 
+ void neogeo_cmc50_m1_decrypt();
+diff --git a/src/burner/libretro/libretro.cpp b/src/burner/libretro/libretro.cpp
+index ba1a44b..00ddd96 100644
+--- a/src/burner/libretro/libretro.cpp
++++ b/src/burner/libretro/libretro.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include <streams/file_stream.h>
+ 
++#include "zlib.h"
++
+ #define FBA_VERSION "v0.2.97.44"
+ 
+ static void log_dummy(enum retro_log_level level, const char *fmt, ...) { }
+@@ -168,6 +170,8 @@ TCHAR szAppHiscorePath[MAX_PATH];
+ TCHAR szAppSamplesPath[MAX_PATH];
+ TCHAR szAppBlendPath[MAX_PATH];
+ TCHAR szAppHDDPath[MAX_PATH];
++TCHAR szAppCachePath[MAX_PATH];
++UINT32 nBurnRomsCrc;
+ TCHAR szAppBurnVer[16];
+ 
+ static int nDIPOffset;
+@@ -597,6 +601,7 @@ static bool open_archive()
+       g_rom_count++;
+ 
+    g_find_list_path.clear();
++   nBurnRomsCrc = 0;
+ 
+    // Check if we have said archives.
+    // Check if archives are found. These are relative to g_rom_dir.
+@@ -698,6 +703,9 @@ static bool open_archive()
+             }
+          }
+          
++         if (!(g_find_list[i].ri.nType & BRF_BIOS))
++            nBurnRomsCrc = crc32(nBurnRomsCrc, (const Bytef*)&list[index].nCrc, sizeof(list[index].nCrc));
++
+          // Yay, we found it!
+          g_find_list[i].nArchive = z;
+          g_find_list[i].nPos = index;
+@@ -1163,6 +1171,11 @@ static bool retro_load_game_common()
+ 	// Initialize HDD path
+ 	snprintf (szAppHDDPath, sizeof(szAppHDDPath), "%s%c", g_rom_dir, path_default_slash_c());
+ 
++	// Initialize cache path, big Neo Geo games are cached if it is set
++	dir = getenv("NEOGEO_CACHE_PATH");
++	if (dir && dir[0])
++		snprintf (szAppCachePath, sizeof(szAppCachePath), "%s%c", dir, path_default_slash_c());
++
+ 	// Intialize state_sizes (for serialization)
+ 	state_sizes[0] = 0;
+ 	state_sizes[1] = 0;
+diff --git a/src/burner/zipfn.cpp b/src/burner/zipfn.cpp
+index 78c4802..f237316 100644
+--- a/src/burner/zipfn.cpp
++++ b/src/burner/zipfn.cpp
+@@ -229,8 +229,10 @@ INT32 ZipLoadFile(UINT8* Dest, INT32 nLen, INT32* pnWrote, INT32 nEntry)
+ 		nRet = unzReadCurrentFile(Zip, Dest, nLen);
+ 		// Return how many bytes were copied
+ 		if (nRet >= 0 && pnWrote != NULL) *pnWrote = nRet;
++		bool bDamaged = nRet < 0;
+ 
+ 		nRet = unzCloseCurrentFile(Zip);
++		if (bDamaged) return 1;
+ 		if (nRet == UNZ_CRCERROR) return 2;
+ 		if (nRet != UNZ_OK) return 1;
+ 	}
