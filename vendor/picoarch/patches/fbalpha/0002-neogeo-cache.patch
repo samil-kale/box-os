@@ -20,6 +20,176 @@ index 8de2917..4984009 100644
  // Application-defined progress indicator functions
  extern INT32 (__cdecl *BurnExtProgressRangeCallback)(double dProgressRange);
  extern INT32 (__cdecl *BurnExtProgressUpdateCallback)(double dProgress, const TCHAR* pszText, bool bAbs);
+diff --git a/src/burn/burn_cache.cpp b/src/burn/burn_cache.cpp
+new file mode 100644
+index 0000000..e7aea62
+--- /dev/null
++++ b/src/burn/burn_cache.cpp
+@@ -0,0 +1,142 @@
++// Cache for the decoded ROMs of big games
++//
++// These games need more memory than small devices have, so loading one from its archive swaps its data out and in again.
++// The first start writes the data to a file in szAppCachePath, and from then on the file is mapped: the kernel reads the
++// parts the game uses and drops them without having to swap them out.
++
++#include "burnint.h"
++#include "burn_cache.h"
++
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <unistd.h>
++
++#define BURN_CACHE_MIN_SIZE	0x4000000						// the data of smaller games fits into memory
++
++UINT8* pBurnCache = NULL;
++static UINT32 nCacheSize = 0;
++
++static char szCacheName[MAX_PATH + 64];
++static char szCacheTemp[MAX_PATH + 64];
++static INT32 nCacheFile = -1;								// open while the cache is written
++
++// Writable, as the memory it replaces, but what is written stays in memory
++static bool BurnCacheMapFile(INT32 nFile, UINT32 nSize)
++{
++	void* pMap = mmap(NULL, nSize, PROT_READ | PROT_WRITE, MAP_PRIVATE, nFile, 0);
++	if (pMap == MAP_FAILED) {
++		return false;
++	}
++
++	pBurnCache = (UINT8*)pMap;
++	nCacheSize = nSize;
++
++	return true;
++}
++
++static bool BurnCacheWriteData(const UINT8* pData, UINT32 nSize)
++{
++	while (nSize) {
++		ssize_t nWritten = write(nCacheFile, pData, nSize);
++		if (nWritten <= 0) {
++			return false;
++		}
++		pData += nWritten;
++		nSize -= nWritten;
++	}
++
++	return true;
++}
++
++// Maps the cache of the active game if it has the header and the size, or starts a new one with the header
++INT32 BurnCacheOpen(const void* pHeader, UINT32 nHeaderSize, UINT32 nSize)
++{
++	if (szAppCachePath[0] == 0 || nSize < BURN_CACHE_MIN_SIZE) {
++		return BURN_CACHE_NONE;
++	}
++
++	snprintf(szCacheName, sizeof(szCacheName), "%s%s.cache", szAppCachePath, BurnDrvGetTextA(DRV_NAME));
++	snprintf(szCacheTemp, sizeof(szCacheTemp), "%s%s.tmp", szAppCachePath, BurnDrvGetTextA(DRV_NAME));
++
++	INT32 nFile = open(szCacheName, O_RDONLY);
++	if (nFile >= 0) {
++		struct stat st;
++
++		bool bMapped = fstat(nFile, &st) == 0 && (UINT32)st.st_size == nSize && BurnCacheMapFile(nFile, nSize);
++		close(nFile);
++
++		if (bMapped && memcmp(pBurnCache, pHeader, nHeaderSize) == 0) {
++			return BURN_CACHE_FOUND;
++		}
++
++		BurnCacheExit();
++		unlink(szCacheName);								// of other ROMs or another version
++	}
++
++	struct statvfs fs;
++	if (statvfs(szAppCachePath, &fs) || (UINT64)fs.f_bavail * fs.f_frsize < nSize) {
++		bprintf(PRINT_IMPORTANT, _T("No space for the cache, %u MB needed\n"), nSize >> 20);
++		return BURN_CACHE_NONE;
++	}
++
++	nCacheFile = open(szCacheTemp, O_RDWR | O_CREAT | O_TRUNC, 0644);
++	if (nCacheFile < 0) {
++		return BURN_CACHE_NONE;
++	}
++
++	if (!BurnCacheWrite((const UINT8*)pHeader, nHeaderSize)) {
++		BurnCacheFinish(false);
++		return BURN_CACHE_NONE;
++	}
++
++	return BURN_CACHE_NEW;
++}
++
++// Adds a part to a new cache
++bool BurnCacheWrite(const UINT8* pData, UINT32 nSize)
++{
++	static const UINT8 nPadding[0x1000] = { 0, };
++
++	return nCacheFile >= 0 && BurnCacheWriteData(pData, nSize) && BurnCacheWriteData(nPadding, BURN_CACHE_PAGE(nSize) - nSize);
++}
++
++// Maps what is written of a new cache
++bool BurnCacheMap(UINT32 nSize)
++{
++	return BurnCacheMapFile(nCacheFile, nSize);
++}
++
++// Closes a new cache, or drops it if something failed.
++// Only a complete cache gets its name, so a start that is cut off leaves none behind.
++bool BurnCacheFinish(bool bOK)
++{
++	if (nCacheFile < 0) {
++		return false;
++	}
++
++	bOK = bOK && fsync(nCacheFile) == 0;
++
++	if (close(nCacheFile)) {
++		bOK = false;
++	}
++	nCacheFile = -1;
++
++	if (!bOK || rename(szCacheTemp, szCacheName)) {
++		unlink(szCacheTemp);
++		return false;
++	}
++
++	return true;
++}
++
++void BurnCacheExit()
++{
++	BurnCacheFinish(false);
++
++	if (pBurnCache) {
++		munmap(pBurnCache, nCacheSize);
++		pBurnCache = NULL;
++	}
++}
+diff --git a/src/burn/burn_cache.h b/src/burn/burn_cache.h
+new file mode 100644
+index 0000000..f333039
+--- /dev/null
++++ b/src/burn/burn_cache.h
+@@ -0,0 +1,16 @@
++// What BurnCacheOpen() found
++enum {
++	BURN_CACHE_NONE,										// the game has to load without a cache
++	BURN_CACHE_NEW,											// a new file, the data has to be written
++	BURN_CACHE_FOUND										// the data is mapped at pBurnCache
++};
++
++#define BURN_CACHE_PAGE(n)	(((n) + 0x0FFF) & ~0x0FFF)		// each part of the file starts at a page
++
++extern UINT8* pBurnCache;
++
++INT32 BurnCacheOpen(const void* pHeader, UINT32 nHeaderSize, UINT32 nSize);
++bool BurnCacheWrite(const UINT8* pData, UINT32 nSize);
++bool BurnCacheMap(UINT32 nSize);
++bool BurnCacheFinish(bool bOK);
++void BurnCacheExit();
 diff --git a/src/burn/drv/neogeo/d_neogeo.cpp b/src/burn/drv/neogeo/d_neogeo.cpp
 index 71d02d7..0ef4e77 100644
 --- a/src/burn/drv/neogeo/d_neogeo.cpp
@@ -48,30 +218,22 @@ index 71d02d7..0ef4e77 100644
  	UINT8* pTemp = (UINT8*)BurnMalloc(0x01000000);
 diff --git a/src/burn/drv/neogeo/neo_cache.cpp b/src/burn/drv/neogeo/neo_cache.cpp
 new file mode 100644
-index 0000000..697ff6d
+index 0000000..935d77a
 --- /dev/null
 +++ b/src/burn/drv/neogeo/neo_cache.cpp
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,150 @@
 +// Neo Geo -- cache for the decoded sprites and the ADPCM samples
 +//
-+// The big games need more memory than small devices have. Loading one from its archive clears, loads, decrypts, decodes
-+// and scans all of its sprites, and each of these steps swaps them out and in again.
-+// So the first start writes the result to a file in szAppCachePath, a slice of the sprites at a time, and from then on
-+// the file is mapped: the kernel reads the parts the game uses and drops them without having to swap them out.
++// Loading a game from its archive clears, loads, decrypts, decodes and scans all of its sprites at once. A new cache is
++// written a slice of the sprites at a time.
 +
 +#include "neogeo.h"
-+
-+#include <fcntl.h>
-+#include <sys/mman.h>
-+#include <sys/stat.h>
-+#include <sys/statvfs.h>
-+#include <unistd.h>
++#include "burn_cache.h"
 +
 +#define NEO_CACHE_ID		"NEOCACHE"
 +#define NEO_CACHE_VERSION	2								// raise it when the decoded data changes
 +// Sprite data in memory while the file is written. Every slice of a game with encrypted sprites reads all of its ROMs, so it gets fewer.
 +#define NEO_CACHE_SLICE		((BurnDrvGetHardwareCode() & (HARDWARE_SNK_CMC42 | HARDWARE_SNK_CMC50)) ? 0x2000000 : 0x1000000)
-+#define NEO_CACHE_PAGE(n)	(((n) + 0x0FFF) & ~0x0FFF)		// each part of the file starts at a page
 +
 +// The file: this header, the sprites, the tile attributes, the text layer if it comes from the C ROMs, the samples
 +struct NeoCacheHeader {
@@ -90,60 +252,21 @@ index 0000000..697ff6d
 +
 +static NeoCacheHeader Header;
 +
-+static UINT8* pCache = NULL;
-+static UINT32 nCacheSize = 0;
-+
-+static char szCacheName[MAX_PATH + 64];
-+static char szCacheTemp[MAX_PATH + 64];
-+static INT32 nCacheFile = -1;								// open while the cache is written
-+
 +static UINT32 NeoCacheTextOffset()
 +{
-+	return NEO_CACHE_PAGE(sizeof(Header)) + Header.nSpriteSize + NEO_CACHE_PAGE(Header.nSpriteSize >> 7);
++	return BURN_CACHE_PAGE(sizeof(Header)) + Header.nSpriteSize + BURN_CACHE_PAGE(Header.nSpriteSize >> 7);
 +}
 +
 +static UINT32 NeoCacheADPCMOffset()
 +{
-+	return NeoCacheTextOffset() + NEO_CACHE_PAGE(Header.nTextSize);
++	return NeoCacheTextOffset() + BURN_CACHE_PAGE(Header.nTextSize);
 +}
 +
-+// Writable, as the memory it replaces, but what is written stays in memory
-+static bool NeoCacheMap(INT32 nFile, UINT32 nSize)
++static void NeoCacheSetPointers()
 +{
-+	void* pMap = mmap(NULL, nSize, PROT_READ | PROT_WRITE, MAP_PRIVATE, nFile, 0);
-+	if (pMap == MAP_FAILED) {
-+		return false;
-+	}
-+
-+	pCache = (UINT8*)pMap;
-+	nCacheSize = nSize;
-+
-+	NeoCacheSpriteROM = pCache + NEO_CACHE_PAGE(sizeof(Header));
++	NeoCacheSpriteROM = pBurnCache + BURN_CACHE_PAGE(sizeof(Header));
 +	NeoCacheTileAttrib = NeoCacheSpriteROM + Header.nSpriteSize;
-+	NeoCacheTextROM = pCache + NeoCacheTextOffset();
-+
-+	return true;
-+}
-+
-+static bool NeoCacheWrite(const UINT8* pData, UINT32 nSize)
-+{
-+	while (nSize) {
-+		ssize_t nWritten = write(nCacheFile, pData, nSize);
-+		if (nWritten <= 0) {
-+			return false;
-+		}
-+		pData += nWritten;
-+		nSize -= nWritten;
-+	}
-+
-+	return true;
-+}
-+
-+static bool NeoCacheWritePart(const UINT8* pData, UINT32 nSize)
-+{
-+	static const UINT8 nPadding[0x1000] = { 0, };
-+
-+	return NeoCacheWrite(pData, nSize) && NeoCacheWrite(nPadding, NEO_CACHE_PAGE(nSize) - nSize);
++	NeoCacheTextROM = pBurnCache + NeoCacheTextOffset();
 +}
 +
 +static bool NeoCacheWriteSprites(NeoGameInfo* pInfo)
@@ -171,7 +294,7 @@ index 0000000..697ff6d
 +	UINT8* pText = BurnMalloc(Header.nTextSize + 1);
 +
 +	if (pSlice && pAttrib && pText) {
-+		bOK = NeoCacheWritePart((UINT8*)&Header, sizeof(Header));
++		bOK = true;
 +
 +		for (UINT32 nStart = 0; nStart < Header.nSpriteSize && bOK; nStart += nSlice) {
 +			UINT32 nLen = (Header.nSpriteSize - nStart < nSlice) ? (Header.nSpriteSize - nStart) : nSlice;
@@ -190,10 +313,10 @@ index 0000000..697ff6d
 +			NeoDecodeSprites(pSlice, nLen);
 +			NeoFindTransparentTiles(pSlice, pAttrib + (nStart >> 7), nLen >> 7);
 +
-+			bOK = NeoCacheWritePart(pSlice, nLen);
++			bOK = BurnCacheWrite(pSlice, nLen);
 +		}
 +
-+		bOK = bOK && NeoCacheWritePart(pAttrib, Header.nSpriteSize >> 7) && NeoCacheWritePart(pText, Header.nTextSize);
++		bOK = bOK && BurnCacheWrite(pAttrib, Header.nSpriteSize >> 7) && BurnCacheWrite(pText, Header.nTextSize);
 +	}
 +
 +	BurnFree(pText);
@@ -207,10 +330,6 @@ index 0000000..697ff6d
 +// Returns false if the game has to load without a cache.
 +bool NeoCacheInit(NeoGameInfo* pInfo, UINT32 nSpriteSize, UINT32 nTextSize, UINT32 nADPCMSize)
 +{
-+	if (szAppCachePath[0] == 0) {
-+		return false;
-+	}
-+
 +	// Bootlegs descramble the encoded sprites in pInitialise, the sprites of the PCBs are scrambled across all ROMs
 +	if ((BurnDrvGetFlags() & BDF_BOOTLEG) || (BurnDrvGetHardwareCode() & HARDWARE_PUBLIC_MASK) == HARDWARE_SNK_DEDICATED_PCB) {
 +		return false;
@@ -224,76 +343,32 @@ index 0000000..697ff6d
 +	Header.nTextSize = (pInfo->nTextOffset == -1) ? nTextSize : 0;
 +	Header.nADPCMSize = nADPCMSize;
 +
-+	UINT32 nSize = NeoCacheADPCMOffset() + NEO_CACHE_PAGE(nADPCMSize);
-+
-+	snprintf(szCacheName, sizeof(szCacheName), "%s%s.cache", szAppCachePath, BurnDrvGetTextA(DRV_NAME));
-+	snprintf(szCacheTemp, sizeof(szCacheTemp), "%s%s.tmp", szAppCachePath, BurnDrvGetTextA(DRV_NAME));
-+
-+	INT32 nFile = open(szCacheName, O_RDONLY);
-+	if (nFile >= 0) {
-+		NeoCacheHeader Found;
-+		struct stat st;
-+
-+		bool bMapped = read(nFile, &Found, sizeof(Found)) == sizeof(Found) && memcmp(&Found, &Header, sizeof(Header)) == 0
-+			&& fstat(nFile, &st) == 0 && (UINT32)st.st_size == nSize && NeoCacheMap(nFile, nSize);
-+		close(nFile);
-+
-+		if (bMapped) {
-+			NeoCacheADPCMROM = pCache + NeoCacheADPCMOffset();
++	switch (BurnCacheOpen(&Header, sizeof(Header), NeoCacheADPCMOffset() + BURN_CACHE_PAGE(nADPCMSize))) {
++		case BURN_CACHE_FOUND:
++			NeoCacheSetPointers();
++			NeoCacheADPCMROM = pBurnCache + NeoCacheADPCMOffset();
 +			return true;
-+		}
 +
-+		unlink(szCacheName);								// of other ROMs or another version
++		case BURN_CACHE_NEW:
++			if (NeoCacheWriteSprites(pInfo) && BurnCacheMap(NeoCacheADPCMOffset())) {
++				NeoCacheSetPointers();
++				return true;
++			}
++			BurnCacheFinish(false);
 +	}
-+
-+	struct statvfs fs;
-+	if (statvfs(szAppCachePath, &fs) || (UINT64)fs.f_bavail * fs.f_frsize < nSize) {
-+		bprintf(PRINT_IMPORTANT, _T("No space for the cache, %u MB needed\n"), nSize >> 20);
-+		return false;
-+	}
-+
-+	nCacheFile = open(szCacheTemp, O_RDWR | O_CREAT | O_TRUNC, 0644);
-+	if (nCacheFile < 0) {
-+		return false;
-+	}
-+
-+	if (NeoCacheWriteSprites(pInfo) && NeoCacheMap(nCacheFile, NeoCacheADPCMOffset())) {
-+		return true;
-+	}
-+
-+	NeoCacheFinish(NULL);
 +
 +	return false;
 +}
 +
 +// Adds the samples to a new cache, or drops it without any. The first frame calls it, as some drivers decrypt the samples after loading them.
-+// Only a complete cache gets its name, so a start that is cut off leaves none behind.
 +void NeoCacheFinish(UINT8* pADPCM)
 +{
-+	if (nCacheFile < 0) {
-+		return;
-+	}
-+
-+	bool bOK = pADPCM && NeoCacheWritePart(pADPCM, Header.nADPCMSize) && fsync(nCacheFile) == 0;
-+
-+	if (close(nCacheFile)) {
-+		bOK = false;
-+	}
-+	nCacheFile = -1;
-+
-+	if (!bOK || rename(szCacheTemp, szCacheName)) {
-+		unlink(szCacheTemp);
-+	}
++	BurnCacheFinish(pADPCM && BurnCacheWrite(pADPCM, Header.nADPCMSize));
 +}
 +
 +void NeoCacheExit()
 +{
-+	NeoCacheFinish(NULL);
-+
-+	if (pCache) {
-+		munmap(pCache, nCacheSize);
-+		pCache = NULL;
-+	}
++	BurnCacheExit();
 +
 +	NeoCacheSpriteROM = NeoCacheTileAttrib = NeoCacheTextROM = NeoCacheADPCMROM = NULL;
 +}
@@ -624,7 +699,7 @@ index 9a0731a..d57afa0 100644
  
  void neogeo_cmc50_m1_decrypt();
 diff --git a/src/burner/libretro/libretro.cpp b/src/burner/libretro/libretro.cpp
-index ba1a44b..00ddd96 100644
+index ba1a44b..9a835db 100644
 --- a/src/burner/libretro/libretro.cpp
 +++ b/src/burner/libretro/libretro.cpp
 @@ -16,6 +16,8 @@
@@ -667,8 +742,8 @@ index ba1a44b..00ddd96 100644
  	// Initialize HDD path
  	snprintf (szAppHDDPath, sizeof(szAppHDDPath), "%s%c", g_rom_dir, path_default_slash_c());
  
-+	// Initialize cache path, big Neo Geo games are cached if it is set
-+	dir = getenv("NEOGEO_CACHE_PATH");
++	// Initialize cache path, big games are cached if it is set
++	dir = getenv("FBA_CACHE_PATH");
 +	if (dir && dir[0])
 +		snprintf (szAppCachePath, sizeof(szAppCachePath), "%s%c", dir, path_default_slash_c());
 +

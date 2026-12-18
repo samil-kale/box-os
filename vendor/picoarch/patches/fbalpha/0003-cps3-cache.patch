@@ -1,0 +1,207 @@
+diff --git a/src/burn/drv/cps3/cps3run.cpp b/src/burn/drv/cps3/cps3run.cpp
+index ff2215a..1cac1ec 100644
+--- a/src/burn/drv/cps3/cps3run.cpp
++++ b/src/burn/drv/cps3/cps3run.cpp
+@@ -19,6 +19,7 @@ Port to FBA by OopsWare
+ 
+ #include "cps3.h"
+ #include "sh2_intf.h"
++#include "burn_cache.h"
+ 
+ #define	BE_GFX		1
+ #define BE_GFX_CRAM 0   // do not touch!
+@@ -479,18 +480,39 @@ static void cps3_process_character_dma(UINT32 address)
+ 	}
+ }
+ 
++#define CPS3_CACHE_ID		"CPS3CACH"
++#define CPS3_CACHE_VERSION	1								// raise it when the decoded data changes
++
++// The file: this header, the encrypted sh-2 program, the graphics and sound, the decrypted program.
++// The graphics and sound have the programs on both sides, as addresses the games didn't set yet are 4 MB before them.
++struct Cps3CacheHeader {
++	char szID[8];
++	UINT32 nVersion;
++	UINT32 nRomsCrc;
++	UINT32 nUserSize;
++};
++
++#define CPS3_CACHE_GAME		BURN_CACHE_PAGE(sizeof(Cps3CacheHeader))
++#define CPS3_CACHE_USER		(CPS3_CACHE_GAME + 0x1000000)
++#define CPS3_CACHE_GAME_D	(CPS3_CACHE_USER + cps3_data_rom_size)
++
+ static INT32 MemIndex()
+ {
+ 	UINT8 *Next; Next = Mem;
+ 	RomBios 	= Next; Next += 0x0080000;
+ 
+-	RomUser		= Next; Next += cps3_data_rom_size;	// 0x5000000;
++	if (pBurnCache) {
++		RomGame 	= pBurnCache + CPS3_CACHE_GAME;
++		RomUser		= pBurnCache + CPS3_CACHE_USER;
++		RomGame_D 	= pBurnCache + CPS3_CACHE_GAME_D;
++	} else {
++		RomUser		= Next; Next += cps3_data_rom_size;	// 0x5000000;
++		RomGame 	= Next; Next += 0x1000000;
++		RomGame_D 	= Next; Next += 0x1000000;
++	}
+ 	
+ 	RamStart	= Next;
+ 	
+-	RomGame 	= Next; Next += 0x1000000;
+-	RomGame_D 	= Next; Next += 0x1000000;
+-	
+ 	RamC000		= Next; Next += 0x0000400;
+ 	RamC000_D	= Next; Next += 0x0000400;
+ 
+@@ -1087,6 +1109,82 @@ static void be_to_le(UINT8 * p, INT32 size)
+ 	}
+ }
+ 
++static INT32 cps3LoadGame()
++{
++	struct BurnRomInfo pri;
++	INT32 nRet, ii = 0, offset = 0;
++
++	while (BurnDrvGetRomInfo(&pri, ii) == 0) {
++		if (pri.nType & BRF_PRG) {
++			nRet = BurnLoadRom(RomGame + offset + 0, ii + 0, 4); if (nRet != 0) return 1;
++			nRet = BurnLoadRom(RomGame + offset + 1, ii + 1, 4); if (nRet != 0) return 1;
++			nRet = BurnLoadRom(RomGame + offset + 2, ii + 2, 4); if (nRet != 0) return 1;
++			nRet = BurnLoadRom(RomGame + offset + 3, ii + 3, 4); if (nRet != 0) return 1;
++			offset += pri.nLen * 4;
++			ii += 4;
++		} else {
++			ii++;
++		}
++	}
++#ifdef LSB_FIRST
++	be_to_le( RomGame, 0x1000000 );
++#endif
++
++	return 0;
++}
++
++static bool cps3CacheWriteRoms()
++{
++	struct BurnRomInfo pri;
++	INT32 ii = 0;
++
++	RomGame = RomGame_D = (UINT8 *)BurnMalloc(0x1000000);	// decrypted in place
++	if (RomGame == NULL) return false;
++	memset(RomGame, 0, 0x1000000);
++
++	bool bOK = cps3LoadGame() == 0 && BurnCacheWrite(RomGame, 0x1000000);
++
++	while (bOK && BurnDrvGetRomInfo(&pri, ii) == 0) {
++		if (pri.nType & (BRF_GRA | BRF_SND)) {
++			UINT8 *pPair = (UINT8 *)BurnMalloc(pri.nLen * 2);
++
++			bOK = pPair && BurnLoadRom(pPair + 0, ii + 0, 2) == 0 && BurnLoadRom(pPair + 1, ii + 1, 2) == 0
++				&& BurnCacheWrite(pPair, pri.nLen * 2);
++			BurnFree(pPair);
++			ii += 2;
++		} else {
++			ii++;
++		}
++	}
++
++	if (bOK) {
++		cps3_decrypt_game();
++		bOK = BurnCacheWrite(RomGame_D, 0x1000000);
++	}
++
++	BurnFree(RomGame);
++
++	return bOK;
++}
++
++// Maps the cache of the active game, and writes it first if there is none. Without one the game loads into memory.
++static void cps3CacheInit()
++{
++	Cps3CacheHeader Header;
++	UINT32 nSize = CPS3_CACHE_GAME_D + 0x1000000;
++
++	memset(&Header, 0, sizeof(Header));
++	memcpy(Header.szID, CPS3_CACHE_ID, sizeof(Header.szID));
++	Header.nVersion = CPS3_CACHE_VERSION;
++	Header.nRomsCrc = nBurnRomsCrc;
++	Header.nUserSize = cps3_data_rom_size;
++
++	if (BurnCacheOpen(&Header, sizeof(Header), nSize) == BURN_CACHE_NEW
++		&& !(cps3CacheWriteRoms() && BurnCacheMap(nSize) && BurnCacheFinish(true))) {
++		BurnCacheExit();
++	}
++}
++
+ INT32 cps3Init()
+ {
+ 	INT32 nRet, ii, offset;
+@@ -1102,6 +1200,7 @@ INT32 cps3Init()
+ 	
+ 	// CHD games 
+ 	if (cps3_data_rom_size == 0) cps3_data_rom_size = 0x5000000;	
++	else cps3CacheInit();
+ 	
+ 	Mem = NULL;
+ 	MemIndex();
+@@ -1126,35 +1225,22 @@ INT32 cps3Init()
+ #endif
+ 	cps3_decrypt_bios();
+ 
+-	// load and decode sh-2 program roms
+-	ii = 0;	offset = 0;
+-	while (BurnDrvGetRomInfo(&pri, ii) == 0) {
+-		if (pri.nType & BRF_PRG) {
+-			nRet = BurnLoadRom(RomGame + offset + 0, ii + 0, 4); if (nRet != 0) return 1;
+-			nRet = BurnLoadRom(RomGame + offset + 1, ii + 1, 4); if (nRet != 0) return 1;
+-			nRet = BurnLoadRom(RomGame + offset + 2, ii + 2, 4); if (nRet != 0) return 1;
+-			nRet = BurnLoadRom(RomGame + offset + 3, ii + 3, 4); if (nRet != 0) return 1;
+-			offset += pri.nLen * 4;
+-			ii += 4;
+-		} else {
+-			ii++;
+-		}
+-	}
+-#ifdef LSB_FIRST
+-	be_to_le( RomGame, 0x1000000 );
+-#endif
+-	cps3_decrypt_game();
+-	
+-	// load graphic and sound roms
+-	ii = 0;	offset = 0;
+-	while (BurnDrvGetRomInfo(&pri, ii) == 0) {
+-		if (pri.nType & (BRF_GRA | BRF_SND)) {
+-			BurnLoadRom(RomUser + offset + 0, ii + 0, 2);
+-			BurnLoadRom(RomUser + offset + 1, ii + 1, 2);
+-			offset += pri.nLen * 2;
+-			ii += 2;
+-		} else {
+-			ii++;
++	if (!pBurnCache) {
++		// load and decode sh-2 program roms
++		if (cps3LoadGame()) return 1;
++		cps3_decrypt_game();
++
++		// load graphic and sound roms
++		ii = 0;	offset = 0;
++		while (BurnDrvGetRomInfo(&pri, ii) == 0) {
++			if (pri.nType & (BRF_GRA | BRF_SND)) {
++				BurnLoadRom(RomUser + offset + 0, ii + 0, 2);
++				BurnLoadRom(RomUser + offset + 1, ii + 1, 2);
++				offset += pri.nLen * 2;
++				ii += 2;
++			} else {
++				ii++;
++			}
+ 		}
+ 	}
+ 
+@@ -1264,6 +1350,7 @@ INT32 cps3Exit()
+ 	Sh2Exit();
+ 	
+ 	BurnFree(Mem);
++	BurnCacheExit();
+ 
+ 	cps3SndExit();	
+ 	
