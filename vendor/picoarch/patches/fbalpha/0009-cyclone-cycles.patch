@@ -1,0 +1,91 @@
+diff --git a/src/cpu/c68000_intf.cpp b/src/cpu/c68000_intf.cpp
+index 70f0f89..0de11d0 100644
+--- a/src/cpu/c68000_intf.cpp
++++ b/src/cpu/c68000_intf.cpp
+@@ -926,8 +926,8 @@ void SekSetIRQLine(const INT32 line, const INT32 nstatus)
+ #ifdef EMU_C68K
+ 		//printf("EMU_C68K: SekSetIRQLine\n");
+ 		if ((nSekCpuCore == SEK_CORE_C68K) && nSekCPUType[nSekActive] == 0x68000) {
+-			nSekCyclesTotal += (nSekCyclesToDo - nSekCyclesDone) - c68k[nSekActive].cycles;
+-			nSekCyclesDone += (nSekCyclesToDo - nSekCyclesDone) - c68k[nSekActive].cycles;
++			nSekCyclesTotal += nSekCyclesToDo - c68k[nSekActive].cycles;
++			nSekCyclesDone += nSekCyclesToDo - c68k[nSekActive].cycles;
+ 
+ 			c68k[nSekActive].irq = line;
+ 			c68k[nSekActive].cycles = nSekCyclesToDo = -1;
+@@ -964,16 +964,22 @@ void SekSetIRQLine(const INT32 line, const INT32 nstatus)
+ 
+ }
+ 
++// Get the cycles the active CPU has left in its timeslice
++INT32 SekCyclesLeft()
++{
++#ifdef EMU_C68K
++	if ((nSekCpuCore == SEK_CORE_C68K) && nSekActive >= 0 && nSekCPUType[nSekActive] == 0x68000) {
++		return c68k[nSekActive].cycles;
++	}
++#endif
++
++	return m68k_ICount;
++}
++
+ // Adjust the active CPU's timeslice
+ void SekRunAdjust(const INT32 nCycles)
+ {
+-#ifndef EMU_C68K
+-	INT32 count = m68k_ICount;
+-#else
+-	INT32 count = nSekCpuCore ==
+-				  SEK_CORE_C68K && nSekCPUType[nSekActive] == 0x68000 ?
+-				  c68k[nSekActive].cycles : m68k_ICount;
+-#endif
++	INT32 count = SekCyclesLeft();
+ 	if (nCycles < 0 && count < -nCycles) {
+ 		SekRunEnd();
+ 		return;
+@@ -1005,8 +1011,8 @@ void SekRunEnd()
+ {
+ #ifdef EMU_C68K
+ 	if ((nSekCpuCore == SEK_CORE_C68K) && nSekCPUType[nSekActive] == 0x68000) {
+-		nSekCyclesTotal += (nSekCyclesToDo - nSekCyclesDone) - c68k[nSekActive].cycles;
+-		nSekCyclesDone += (nSekCyclesToDo - nSekCyclesDone) - c68k[nSekActive].cycles;
++		nSekCyclesTotal += nSekCyclesToDo - c68k[nSekActive].cycles;
++		nSekCyclesDone += nSekCyclesToDo - c68k[nSekActive].cycles;
+ 		nSekCyclesSegment = nSekCyclesDone;
+ 		c68k[nSekActive].cycles = nSekCyclesToDo = -1;
+ 	} else {
+diff --git a/src/cpu/m68000_intf.h b/src/cpu/m68000_intf.h
+index 5fa487e..94328f9 100644
+--- a/src/cpu/m68000_intf.h
++++ b/src/cpu/m68000_intf.h
+@@ -161,6 +161,12 @@ inline static INT32 SekIdle(INT32 nCycles)
+ 	return nCycles;
+ }
+ 
++#ifdef USE_CYCLONE
++INT32 SekCyclesLeft();							// of the core which runs the active cpu
++#else
++ #define SekCyclesLeft() m68k_ICount
++#endif
++
+ inline static INT32 SekSegmentCycles()
+ {
+ #if defined FBA_DEBUG
+@@ -170,7 +176,7 @@ inline static INT32 SekSegmentCycles()
+ #endif
+ 
+ #ifdef EMU_M68K
+-	return nSekCyclesDone + nSekCyclesToDo - m68k_ICount;
++	return nSekCyclesDone + nSekCyclesToDo - SekCyclesLeft();
+ #else
+ 	return nSekCyclesDone + nSekCyclesToDo;
+ #endif
+@@ -189,7 +195,7 @@ inline static INT32 SekTotalCycles()
+ #endif
+ 
+ #ifdef EMU_M68K
+-	return nSekCyclesTotal + nSekCyclesToDo - m68k_ICount;
++	return nSekCyclesTotal + nSekCyclesToDo - SekCyclesLeft();
+ #else
+ 	return nSekCyclesTotal + nSekCyclesToDo;
+ #endif
