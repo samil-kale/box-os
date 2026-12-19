@@ -1,0 +1,124 @@
+diff --git a/src/burn/burn_memory.cpp b/src/burn/burn_memory.cpp
+index aeeef49..691b069 100644
+--- a/src/burn/burn_memory.cpp
++++ b/src/burn/burn_memory.cpp
+@@ -32,15 +32,13 @@ UINT8 *BurnMalloc(INT32 size)
+ 	for (INT32 i = 0; i < MAX_MEM_PTR; i++)
+ 	{
+ 		if (memptr[i] == NULL) {
+-			memptr[i] = (UINT8*)malloc(size);
++			memptr[i] = (UINT8*)calloc(1, size); // set contents to 0, memory that isn't used stays free
+ 
+ 			if (memptr[i] == NULL) {
+ 				bprintf (0, _T("BurnMalloc failed to allocate %d bytes of memory!\n"), size);
+ 				return NULL;
+ 			}
+ 
+-			memset (memptr[i], 0, size); // set contents to 0
+-
+ 			mem_allocated += size;
+ 			memsize[i] = size;
+ 
+diff --git a/src/burn/drv/konami/d_mystwarr.cpp b/src/burn/drv/konami/d_mystwarr.cpp
+index 92def0e..e100ee6 100644
+--- a/src/burn/drv/konami/d_mystwarr.cpp
++++ b/src/burn/drv/konami/d_mystwarr.cpp
+@@ -1975,7 +1975,6 @@ static INT32 MystwarrInit()
+ 	MemIndex();
+ 	INT32 nLen = MemEnd - (UINT8 *)0;
+ 	if ((AllMem = (UINT8 *)BurnMalloc(nLen)) == NULL) return 1;
+-	memset(AllMem, 0, nLen);
+ 	MemIndex();
+ 
+ 	{
+@@ -2084,7 +2083,6 @@ static INT32 MetamrphInit()
+ 	MemIndex();
+ 	INT32 nLen = MemEnd - (UINT8 *)0;
+ 	if ((AllMem = (UINT8 *)BurnMalloc(nLen)) == NULL) return 1;
+-	memset(AllMem, 0, nLen);
+ 	MemIndex();
+ 
+ 	{
+@@ -2196,7 +2194,6 @@ static INT32 ViostormInit()
+ 	MemIndex();
+ 	INT32 nLen = MemEnd - (UINT8 *)0;
+ 	if ((AllMem = (UINT8 *)BurnMalloc(nLen)) == NULL) return 1;
+-	memset(AllMem, 0, nLen);
+ 	MemIndex();
+ 
+ 	{
+@@ -2294,7 +2291,6 @@ static INT32 MartchmpInit()
+ 	MemIndex();
+ 	INT32 nLen = MemEnd - (UINT8 *)0;
+ 	if ((AllMem = (UINT8 *)BurnMalloc(nLen)) == NULL) return 1;
+-	memset(AllMem, 0, nLen);
+ 	MemIndex();
+ 
+ 	{
+@@ -2443,7 +2439,6 @@ static INT32 GaiapolisInit()
+ 	MemIndex();
+ 	INT32 nLen = MemEnd - (UINT8 *)0;
+ 	if ((AllMem = (UINT8 *)BurnMalloc(nLen)) == NULL) return 1;
+-	memset(AllMem, 0, nLen);
+ 	MemIndex();
+ 
+ 	{
+@@ -2597,7 +2592,6 @@ static INT32 DadandrnInit()
+ 	MemIndex();
+ 	INT32 nLen = MemEnd - (UINT8 *)0;
+ 	if ((AllMem = (UINT8 *)BurnMalloc(nLen)) == NULL) return 1;
+-	memset(AllMem, 0, nLen);
+ 	MemIndex();
+ 
+ 	{
+diff --git a/src/burn/drv/konami/konamiic.cpp b/src/burn/drv/konami/konamiic.cpp
+index 21f2f7e..5c62ab7 100644
+--- a/src/burn/drv/konami/konamiic.cpp
++++ b/src/burn/drv/konami/konamiic.cpp
+@@ -17,7 +17,7 @@ UINT8  *konami_priority_bitmap = NULL;
+ UINT32 *konami_palette32;
+ 
+ static INT32 previous_depth = 0;
+-static UINT16 *palette_lut = NULL;
++static UINT16 palette_lut[3][0x100];
+ 
+ //static UINT16 *konami_blendpal16;
+ 
+@@ -162,10 +162,6 @@ void KonamiICExit()
+ 	}
+ 
+ 	previous_depth = 0;
+-	if (palette_lut) {
+-		BurnFree(palette_lut);
+-	}
+-	palette_lut = NULL;
+ 
+ 	if (KonamiIC_K051960InUse) K051960Exit();
+ 	if (KonamiIC_K052109InUse) K052109Exit();
+@@ -243,12 +239,11 @@ void KonamiBlendCopy(UINT32 *pPalette)
+ 	UINT32 *bmp = konami_bitmap32;
+ 
+ 	if (previous_depth != 2 && nBurnBpp == 2) {
+-		if (palette_lut == NULL) {
+-			palette_lut = (UINT16*)BurnMalloc((1 << 24) * 2);
+-
+-			for (INT32 i = 0; i < (1 << 24); i++) {
+-				palette_lut[i] = BurnHighCol(i / 0x10000, (i / 0x100) & 0xff, i & 0xff, 0);
+-			}
++		// one table for each of r, g and b, as one for all the colors takes 32 MB
++		for (INT32 i = 0; i < 0x100; i++) {
++			palette_lut[0][i] = BurnHighCol(i, 0, 0, 0);
++			palette_lut[1][i] = BurnHighCol(0, i, 0, 0);
++			palette_lut[2][i] = BurnHighCol(0, 0, i, 0);
+ 		}
+ 	}
+ 
+@@ -266,7 +261,7 @@ void KonamiBlendCopy(UINT32 *pPalette)
+ 		{
+ 			UINT16 *dst = (UINT16*)pBurnDraw;
+ 			for (INT32 i = 0; i < nScreenWidth * nScreenHeight; i++, dst++, bmp++) {
+-				*dst = palette_lut[*bmp];
++				*dst = palette_lut[0][(*bmp >> 16) & 0xff] | palette_lut[1][(*bmp >> 8) & 0xff] | palette_lut[2][*bmp & 0xff];
+ 			}
+ 		}
+ 		break;
