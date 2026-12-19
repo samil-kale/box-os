@@ -1,0 +1,53 @@
+diff --git a/src/burn/drv/midway/midtunit_dma.h b/src/burn/drv/midway/midtunit_dma.h
+index 0a8aa10..41d5529 100644
+--- a/src/burn/drv/midway/midtunit_dma.h
++++ b/src/burn/drv/midway/midtunit_dma.h
+@@ -153,6 +153,48 @@ typedef void (*dma_draw_func)(void);
+         /* determine destination pointer */                   \
+         d = &DrvVRAM16[sy * 512];                             \
+                                                               \
++        /* not scaled and no wrap around: clip the row instead of each pixel, and read several pixels at once */ \
++        if (!scale && ix < width)                             \
++        {                                                     \
++            int first = 0, last = (width - ix + 0xff) >> 8;   \
++            if (xflip ? sx - last + 1 >= 0 : sx + last - 1 <= XPOSMASK) \
++            {                                                 \
++                const int group = 25 / bpp;                   \
++                int left = xflip ? sx - dma_state->rightclip : dma_state->leftclip - sx; \
++                int right = xflip ? sx - dma_state->leftclip : dma_state->rightclip - sx; \
++                if (first < left) first = left;               \
++                if (last > right + 1) last = right + 1;       \
++                                                              \
++                d += xflip ? sx - first : sx + first;         \
++                o += first * bpp;                             \
++                while (first < last)                          \
++                {                                             \
++                    const UINT8 *s = &base[o >> 3];           \
++                    UINT32 bits = (s[0] | (s[1] << 8) | (s[2] << 16) | ((UINT32)s[3] << 24)) >> (o & 7); \
++                    int count = last - first < group ? last - first : group; \
++                    first += count;                           \
++                    o += count * bpp;                         \
++                    if (zero == PIXEL_SKIP && !(bits & ((1 << (group * bpp)) - 1))) \
++                    {                                         \
++                        d += xflip ? -count : count;          \
++                        continue;                             \
++                    }                                         \
++                    do                                        \
++                    {                                         \
++                        int pixel = bits & mask;              \
++                        int op = pixel ? nonzero : zero;      \
++                        if (op == PIXEL_COLOR)                \
++                            *d = color;                       \
++                        else if (op == PIXEL_COPY)            \
++                            *d = pixel | pal;                 \
++                        d += xflip ? -1 : 1;                  \
++                        bits >>= bpp;                         \
++                    } while (--count);                        \
++                }                                             \
++                goto clipy;                                   \
++            }                                                 \
++        }                                                     \
++                                                              \
+         /* loop until we draw the entire width */             \
+         while (ix < width)                                    \
+         {                                                     \
