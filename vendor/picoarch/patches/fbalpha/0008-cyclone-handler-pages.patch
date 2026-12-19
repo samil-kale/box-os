@@ -1,0 +1,46 @@
+diff --git a/src/cpu/c68000_intf.cpp b/src/cpu/c68000_intf.cpp
+index e3e7ffc..70f0f89 100644
+--- a/src/cpu/c68000_intf.cpp
++++ b/src/cpu/c68000_intf.cpp
+@@ -398,12 +398,32 @@ void SekWriteLongROM(UINT32 a, UINT32 d) { WriteLongROM(a, d); }
+ // Callbacks for C68K
+ 
+ #ifdef EMU_C68K
++// Cyclone reads its opcodes from memory only, so a page with a handler is copied: with the start of the next page for an
++// opcode at its end, then bra.s to itself, as SekRun() looks the pc up again
++static UINT8* C68KHandlerPage(UINT32 pc)
++{
++	static UINT16 Page[SEK_MAX][SEK_PAGE_SIZE / 2 + 5 + 1];
++	INT32 nWords = SEK_PAGE_SIZE / 2 + 5;
++
++	for (INT32 i = 0; i < nWords; i++) {
++		Page[nSekActive][i] = m68k_fetch16((pc & ~SEK_PAGEM) + i * 2);
++	}
++	Page[nSekActive][nWords] = 0x60fe;
++
++	return (UINT8*)Page[nSekActive];
++}
++
+ extern "C" unsigned int m68k_checkpc(UINT32 pc)
+ {
+ 	pc -= c68k[nSekActive].membase; // Get real pc
+ 	pc &= 0xffffff;
+ 
+-	c68k[nSekActive].membase = (uintptr_t)FIND_F(pc) - (pc & ~SEK_PAGEM);
++	UINT8* pr = FIND_F(pc);
++	if ((uintptr_t)pr < SEK_MAXHANDLER) {
++		pr = C68KHandlerPage(pc);
++	}
++
++	c68k[nSekActive].membase = (uintptr_t)pr - (pc & ~SEK_PAGEM);
+ 
+ 	return c68k[nSekActive].membase + pc;
+ }
+@@ -1010,6 +1030,7 @@ INT32 SekRun(const INT32 nCycles)
+ 		//printf("EMU_C68K: SekRun\n");
+ 		nSekCyclesDone = 0;
+ 		nSekCyclesSegment = nCycles;
++		c68k[nSekActive].pc = m68k_checkpc(c68k[nSekActive].pc); // the memory map can have changed
+ 		do {
+ 			c68k[nSekActive].cycles = nSekCyclesToDo = nSekCyclesSegment - nSekCyclesDone;
+ 
