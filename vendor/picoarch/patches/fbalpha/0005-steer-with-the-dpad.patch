@@ -1,0 +1,31 @@
+diff --git a/src/burner/libretro/retro_input.cpp b/src/burner/libretro/retro_input.cpp
+index 050a796..b933fe8 100644
+--- a/src/burner/libretro/retro_input.cpp
++++ b/src/burner/libretro/retro_input.cpp
+@@ -188,7 +188,16 @@ static inline int CinpJoyAxis(int port, int axis)
+ {
+ 	int index = sAxiBinds[port][axis].index;
+ 	if(index != -1)
+-		return input_cb(port, RETRO_DEVICE_ANALOG, index, sAxiBinds[port][axis].id);
++	{
++		int s = input_cb(port, RETRO_DEVICE_ANALOG, index, sAxiBinds[port][axis].id);
++		// Without sticks the d-pad is the left one, else racing games can't be steered
++		if(s == 0 && index == RETRO_DEVICE_INDEX_ANALOG_LEFT)
++		{
++			bool x = sAxiBinds[port][axis].id == RETRO_DEVICE_ID_ANALOG_X;
++			s = (input_cb(port, RETRO_DEVICE_JOYPAD, 0, x ? RETRO_DEVICE_ID_JOYPAD_RIGHT : RETRO_DEVICE_ID_JOYPAD_DOWN) - input_cb(port, RETRO_DEVICE_JOYPAD, 0, x ? RETRO_DEVICE_ID_JOYPAD_LEFT : RETRO_DEVICE_ID_JOYPAD_UP)) * 32767;
++		}
++		return s;
++	}
+ 	else
+ 		return (input_cb(port, RETRO_DEVICE_JOYPAD, 0, sAxiBinds[port][axis].id_pos) - input_cb(port, RETRO_DEVICE_JOYPAD, 0, sAxiBinds[port][axis].id_neg)) * 32768;
+ 	return 0;
+@@ -234,7 +243,7 @@ static INT32 InputTick()
+ 		if (pgi->nInput == GIT_JOYSLIDER) {
+ 			// Get state of the axis
+ 			nAdd = CinpJoyAxis(pgi->Input.Slider.JoyAxis.nJoy, pgi->Input.Slider.JoyAxis.nAxis);
+-			nAdd /= 0x100;
++			nAdd /= 0x80;
+ 		}
+ 
+ 		// nAdd is now -0x100 to +0x100
