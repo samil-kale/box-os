@@ -1,0 +1,475 @@
+diff --git a/src/burn/drv/taito/d_taitof3.cpp b/src/burn/drv/taito/d_taitof3.cpp
+index e6f2344..1eb992d 100644
+--- a/src/burn/drv/taito/d_taitof3.cpp
++++ b/src/burn/drv/taito/d_taitof3.cpp
+@@ -399,6 +399,8 @@ static void DrvVRAMExpand(UINT16 offset)
+ 	TaitoCharsB[offset * 2 + 4] = DrvVRAMRAM[offset + 0] & 0x0f;
+ 	TaitoCharsB[offset * 2 + 7] = DrvVRAMRAM[offset + 1] >> 4;
+ 	TaitoCharsB[offset * 2 + 6] = DrvVRAMRAM[offset + 1] & 0x0f;
++
++	dirty_vram_chars[offset / 0x20] = 1;
+ }
+ 
+ static void DrvPivotExpand(UINT16 offset)
+@@ -413,6 +415,8 @@ static void DrvPivotExpand(UINT16 offset)
+ 	TaitoCharsPivot[offset * 2 + 4] = DrvPivotRAM[offset + 0] & 0x0f;
+ 	TaitoCharsPivot[offset * 2 + 7] = DrvPivotRAM[offset + 1] >> 4;
+ 	TaitoCharsPivot[offset * 2 + 6] = DrvPivotRAM[offset + 1] & 0x0f;
++
++	dirty_pixel_chars[offset / 0x20] = 1;
+ }
+ 
+ static void __fastcall f3_VRAM_write_long(UINT32 a, UINT32 d)
+@@ -589,6 +593,8 @@ static void f3_reset_dirtybuffer()
+ {
+ 	memset (dirty_tiles, 1, 0x8000/4);
+ 	memset (dirty_tile_count, 1, 10);
++	memset (drawn_vram_tiles, 0xff, sizeof(drawn_vram_tiles));
++	memset (drawn_pixel_tiles, 0xff, sizeof(drawn_pixel_tiles));
+ }
+ 
+ static INT32 DrvDoReset(INT32 full_reset)
+diff --git a/src/burn/drv/taito/taitof3_video.cpp b/src/burn/drv/taito/taitof3_video.cpp
+index c138cff..bf66190 100644
+--- a/src/burn/drv/taito/taitof3_video.cpp
++++ b/src/burn/drv/taito/taitof3_video.cpp
+@@ -25,6 +25,10 @@ UINT8 *tile_opaque_sp;
+ UINT8 *tile_opaque_pf[8];
+ UINT8 *dirty_tiles;
+ UINT8 dirty_tile_count[10];
++UINT8 dirty_vram_chars[0x100]; // characters of the vram and the pixel layer written since they were drawn
++UINT8 dirty_pixel_chars[0x800];
++INT32 drawn_vram_tiles[64 * 64]; // tiles in the bitmaps of these layers, with the flip of the screen, -1 for none
++INT32 drawn_pixel_tiles[64 * 32];
+ 
+ static INT32 flipscreen = 0;
+ // set each frame
+@@ -68,62 +72,6 @@ static INT32 m_twidth_mask_bit=7;
+ #define ORIENTATION_FLIP_Y	1
+ 
+ 
+-static UINT16 *m_src0;
+-static UINT16 *m_src_s0;
+-static UINT16 *m_src_e0;
+-static UINT16 m_clip_al0;
+-static UINT16 m_clip_ar0;
+-static UINT16 m_clip_bl0;
+-static UINT16 m_clip_br0;
+-static UINT8 *m_tsrc0;
+-static UINT8 *m_tsrc_s0;
+-static UINT32 m_x_count0;
+-static UINT32 m_x_zoom0;
+-static UINT16 *m_src1;
+-static UINT16 *m_src_s1;
+-static UINT16 *m_src_e1;
+-static UINT16 m_clip_al1;
+-static UINT16 m_clip_ar1;
+-static UINT16 m_clip_bl1;
+-static UINT16 m_clip_br1;
+-static UINT8 *m_tsrc1;
+-static UINT8 *m_tsrc_s1;
+-static UINT32 m_x_count1;
+-static UINT32 m_x_zoom1;
+-static UINT16 *m_src2;
+-static UINT16 *m_src_s2;
+-static UINT16 *m_src_e2;
+-static UINT16 m_clip_al2;
+-static UINT16 m_clip_ar2;
+-static UINT16 m_clip_bl2;
+-static UINT16 m_clip_br2;
+-static UINT8 *m_tsrc2;
+-static UINT8 *m_tsrc_s2;
+-static UINT32 m_x_count2;
+-static UINT32 m_x_zoom2;
+-static UINT16 *m_src3;
+-static UINT16 *m_src_s3;
+-static UINT16 *m_src_e3;
+-static UINT16 m_clip_al3;
+-static UINT16 m_clip_ar3;
+-static UINT16 m_clip_bl3;
+-static UINT16 m_clip_br3;
+-static UINT8 *m_tsrc3;
+-static UINT8 *m_tsrc_s3;
+-static UINT32 m_x_count3;
+-static UINT32 m_x_zoom3;
+-static UINT16 *m_src4;
+-static UINT16 *m_src_s4;
+-static UINT16 *m_src_e4;
+-static UINT16 m_clip_al4;
+-static UINT16 m_clip_ar4;
+-static UINT16 m_clip_bl4;
+-static UINT16 m_clip_br4;
+-static UINT8 *m_tsrc4;
+-static UINT8 *m_tsrc_s4;
+-static UINT32 m_x_count4;
+-static UINT32 m_x_zoom4;
+-
+ static UINT8 m_add_sat[256][256];
+ 
+ static INT32 m_f3_alpha_level_2as;
+@@ -303,6 +251,9 @@ static void draw_vram_layer()
+ 
+ 		INT32 code = tile & 0x00ff;
+ 
++		if (drawn_vram_tiles[offs] == (tile | (flipscreen << 16)) && dirty_vram_chars[code] == 0) continue;
++		drawn_vram_tiles[offs] = tile | (flipscreen << 16);
++
+ 		INT32 flipx = tile & 0x0100;
+ 		INT32 flipy = tile & 0x8000;
+ 
+@@ -344,6 +295,8 @@ static void draw_vram_layer()
+ 			}
+ 		}
+ 	}
++
++	memset (dirty_vram_chars, 0, sizeof(dirty_vram_chars));
+ }
+ 
+ static void draw_pixel_layer()
+@@ -374,6 +327,9 @@ static void draw_pixel_layer()
+ 
+ 		INT32 code = offs;
+ 
++		if (drawn_pixel_tiles[offs] == (tile | (flipscreen << 16)) && dirty_pixel_chars[code] == 0) continue;
++		drawn_pixel_tiles[offs] = tile | (flipscreen << 16);
++
+ 		INT32 flipx = tile & 0x0100;
+ 		INT32 flipy = tile & 0x8000;
+ 
+@@ -416,6 +372,8 @@ static void draw_pixel_layer()
+ 			}
+ 		}
+ 	}
++
++	memset (dirty_pixel_chars, 0, sizeof(dirty_pixel_chars));
+ }
+ 
+ 
+@@ -1487,58 +1445,54 @@ static void init_alpha_blend_func()
+ 
+ /******************************************************************************/
+ 
+-#define GET_PIXMAP_POINTER(pf_num) \
+-{ \
+-	const struct f3_playfield_line_inf *line_tmp=line_t[pf_num]; \
+-	m_src##pf_num=line_tmp->src[y]; \
+-	m_src_s##pf_num=line_tmp->src_s[y]; \
+-	m_src_e##pf_num=line_tmp->src_e[y]; \
+-	m_tsrc##pf_num=line_tmp->tsrc[y]; \
+-	m_tsrc_s##pf_num=line_tmp->tsrc_s[y]; \
+-	m_x_count##pf_num=line_tmp->x_count[y]; \
+-	m_x_zoom##pf_num=line_tmp->x_zoom[y]; \
+-	m_clip_al##pf_num=line_tmp->clip0[y]&0xffff; \
+-	m_clip_ar##pf_num=line_tmp->clip0[y]>>16; \
+-	m_clip_bl##pf_num=line_tmp->clip1[y]&0xffff; \
+-	m_clip_br##pf_num=line_tmp->clip1[y]>>16; \
+-}
+-
+-#define CULC_PIXMAP_POINTER(pf_num) \
+-{ \
+-	m_x_count##pf_num += m_x_zoom##pf_num; \
+-	if(m_x_count##pf_num>>16) \
+-	{ \
+-		m_x_count##pf_num &= 0xffff; \
+-		m_src##pf_num++; \
+-		m_tsrc##pf_num++; \
+-		if(m_src##pf_num==m_src_e##pf_num) {m_src##pf_num=m_src_s##pf_num; m_tsrc##pf_num=m_tsrc_s##pf_num;} \
+-	} \
+-}
+-
+ #define UPDATE_PIXMAP_SP(pf_num)	\
+-if(cx>=clip_als && cx<clip_ars-1 && !(cx>=clip_bls && cx<clip_brs)) \
++	if(sprite_on) \
+ 	{ \
+-		sprite_pri=sprite[pf_num]&m_pval; \
++		UINT8 sprite_pri=sprite[pf_num]&m_pval; \
+ 		if(sprite_pri) \
+ 		{ \
+-			if(sprite[pf_num]&0x100) break; \
++			if(sprite[pf_num]&0x100) continue; \
+ 			if(!m_dpix_sp[sprite_pri]) \
+ 			{ \
+-				if(!(m_pval&0xf0)) break; \
+-				else {dpix_1_sprite(*dsti);*dsti=m_dval;break;} \
++				if(!(m_pval&0xf0)) continue; \
++				else {dpix_1_sprite(dsti[cx]);dsti[cx]=m_dval;continue;} \
+ 			} \
+-			if((*m_dpix_sp[sprite_pri][m_pval>>4])(*dsti)) {*dsti=m_dval;break;} \
++			if((*m_dpix_sp[sprite_pri][m_pval>>4])(dsti[cx])) {dsti[cx]=m_dval;continue;} \
+ 		} \
+ 	}
+ 
+ #define UPDATE_PIXMAP_LP(pf_num) \
+-	if (cx>=m_clip_al##pf_num && cx<m_clip_ar##pf_num-1 && !(cx>=m_clip_bl##pf_num && cx<m_clip_br##pf_num)) 	\
++	if(layer_on[pf_num]) \
+ 	{ \
+-		m_tval=*m_tsrc##pf_num; \
++		m_tval=tsrc[pf_num][cx]; \
+ 		if(m_tval&0xf0) \
+-			if((*m_dpix_lp[pf_num][m_pval>>4])(clut[*m_src##pf_num])) {*dsti=m_dval;break;} \
++			if((*m_dpix_lp[pf_num][m_pval>>4])(clut[src[pf_num][cx]])) {dsti[cx]=m_dval;continue;} \
+ 	}
+ 
++/* a window [left,right) without the hole [hole_left,hole_right), in pixels */
++struct f3_clip
++{
++	INT32 left,right,hole_left,hole_right;
++};
++
++static inline void set_clip(struct f3_clip *clip, UINT32 clip0, UINT32 clip1)
++{
++	clip->left=clip0&0xffff;
++	clip->right=(INT32)(clip0>>16)-1;
++	clip->hole_left=clip1&0xffff;
++	clip->hole_right=clip1>>16;
++}
++
++/* is x in the window? end is moved to the next pixel where this changes */
++static inline INT32 check_clip(const struct f3_clip *clip, INT32 x, INT32 *end)
++{
++	if(clip->left>x && clip->left<*end) *end=clip->left;
++	if(clip->right>x && clip->right<*end) *end=clip->right;
++	if(clip->hole_left>x && clip->hole_left<*end) *end=clip->hole_left;
++	if(clip->hole_right>x && clip->hole_right<*end) *end=clip->hole_right;
++
++	return x>=clip->left && x<clip->right && !(x>=clip->hole_left && x<clip->hole_right);
++}
+ 
+ static void draw_scanlines(INT32 xsize,INT16 *draw_line_num,
+ 							const struct f3_playfield_line_inf **line_t,
+@@ -1546,32 +1500,11 @@ static void draw_scanlines(INT32 xsize,INT16 *draw_line_num,
+ 							UINT32 orient,
+ 							INT32 skip_layer_num)
+ {
+-	UINT32 *clut = TaitoPalette;
+-	UINT32 bgcolor=clut[0];
+-	INT32 length;
++	const UINT32 *clut = TaitoPalette;
++	const UINT32 bgcolor=clut[0];
+ 
+ 	const INT32 x=46;
+ 
+-	UINT16 clip_als=0, clip_ars=0, clip_bls=0, clip_brs=0;
+-
+-	UINT8 *dstp0,*dstp;
+-
+-	INT32 yadv = 512;
+-	INT32 yadvp = 1024;
+-	INT32 i=0,y=draw_line_num[0];
+-	INT32 ty = y;
+-
+-#if 1
+-	if (orient & ORIENTATION_FLIP_Y)
+-	{
+-		ty = 512 - 1 - ty;
+-		yadv = -yadv;
+-		yadvp = -yadvp;
+-	}
+-#endif
+-
+-	dstp0 = TaitoPriorityMap + (ty * 1024) + x;
+-
+ 	m_pdest_2a = m_f3_alpha_level_2ad ? 0x10 : 0;
+ 	m_pdest_2b = m_f3_alpha_level_2bd ? 0x20 : 0;
+ 	m_tr_2a =(m_f3_alpha_level_2as==0 && m_f3_alpha_level_2ad==255) ? -1 : 0;
+@@ -1581,86 +1514,114 @@ static void draw_scanlines(INT32 xsize,INT16 *draw_line_num,
+ 	m_tr_3a =(m_f3_alpha_level_3as==0 && m_f3_alpha_level_3ad==255) ? -1 : 0;
+ 	m_tr_3b =(m_f3_alpha_level_3bs==0 && m_f3_alpha_level_3bd==255) ? -1 : 1;
+ 
++	for(INT32 i=0;draw_line_num[i]>=0;i++)
+ 	{
+-		UINT32 *dsti0,*dsti;
+-		dsti0 = output_bitmap + (ty * 512) + x;
+-		while(1)
+-		{
+-			INT32 cx=0;
++		const INT32 y=draw_line_num[i];
++		const INT32 ty=(orient & ORIENTATION_FLIP_Y) ? 512 - 1 - y : y;
++		UINT32 *dsti=output_bitmap + (ty * 512) + x;
++		const UINT8 *dstp=TaitoPriorityMap + (ty * 1024) + x;
+ 
+-			clip_als=m_sa_line_inf[0].sprite_clip0[y]&0xffff;
+-			clip_ars=m_sa_line_inf[0].sprite_clip0[y]>>16;
+-			clip_bls=m_sa_line_inf[0].sprite_clip1[y]&0xffff;
+-			clip_brs=m_sa_line_inf[0].sprite_clip1[y]>>16;
++		const UINT16 *src[5];
++		const UINT8 *tsrc[5];
++		INT32 wrap[5]; /* the pixel that starts at the left of the playfield again */
++		UINT16 zoom_src[5][512];
++		UINT8 zoom_tsrc[5][512];
++		struct f3_clip clip[5],sprite_clip;
+ 
+-			length=xsize;
+-			dsti = dsti0;
+-			dstp = dstp0;
++		set_clip(&sprite_clip,m_sa_line_inf[0].sprite_clip0[y],m_sa_line_inf[0].sprite_clip1[y]);
+ 
+-			switch(skip_layer_num)
+-			{
+-				case 0: GET_PIXMAP_POINTER(0)
+-				case 1: GET_PIXMAP_POINTER(1)
+-				case 2: GET_PIXMAP_POINTER(2)
+-				case 3: GET_PIXMAP_POINTER(3)
+-				case 4: GET_PIXMAP_POINTER(4)
+-			}
++		for(INT32 pf=skip_layer_num;pf<5;pf++)
++		{
++			const struct f3_playfield_line_inf *line_tmp=line_t[pf];
+ 
+-			while (1)
++			src[pf]=line_tmp->src[y];
++			tsrc[pf]=line_tmp->tsrc[y];
++			wrap[pf]=line_tmp->src_e[y]-line_tmp->src[y];
++			set_clip(&clip[pf],line_tmp->clip0[y],line_tmp->clip1[y]);
++
++			if(line_tmp->x_zoom[y]!=0x10000)
+ 			{
+-				m_pval=*dstp;
+-				if (m_pval!=0xff)
++				UINT32 x_count=line_tmp->x_count[y];
++
++				for(INT32 cx=0;cx<xsize;cx++)
+ 				{
+-					UINT8 sprite_pri;
+-					switch(skip_layer_num)
++					zoom_src[pf][cx]=*src[pf];
++					zoom_tsrc[pf][cx]=*tsrc[pf];
++					x_count+=line_tmp->x_zoom[y];
++					if(x_count>>16)
+ 					{
+-						case 0: UPDATE_PIXMAP_SP(0) UPDATE_PIXMAP_LP(0)
+-						case 1: UPDATE_PIXMAP_SP(1) UPDATE_PIXMAP_LP(1)
+-						case 2: UPDATE_PIXMAP_SP(2) UPDATE_PIXMAP_LP(2)
+-						case 3: UPDATE_PIXMAP_SP(3) UPDATE_PIXMAP_LP(3)
+-						case 4: UPDATE_PIXMAP_SP(4) UPDATE_PIXMAP_LP(4)
+-						case 5: UPDATE_PIXMAP_SP(5)
+-								if(!bgcolor) {if(!(m_pval&0xf0)) {*dsti=0;break;}}
+-								else dpix_bg(bgcolor);
+-								*dsti=m_dval;
++						x_count&=0xffff;
++						src[pf]++;
++						tsrc[pf]++;
++						if(src[pf]==line_tmp->src_e[y]) {src[pf]=line_tmp->src_s[y]; tsrc[pf]=line_tmp->tsrc_s[y];}
+ 					}
+ 				}
+ 
+-				if(!(--length)) break;
+-				dsti++;
+-				dstp++;
+-				cx++;
++				src[pf]=zoom_src[pf];
++				tsrc[pf]=zoom_tsrc[pf];
++				wrap[pf]=xsize;
++			}
++		}
+ 
+-				switch(skip_layer_num)
++		for(INT32 start=0,end;start<xsize;start=end)
++		{
++			INT32 layer_on[5];
++			const UINT16 *on_src[5];
++			const UINT8 *on_tsrc[5];
++			INT32 on_opaque[5];
++			INT32 layers=0;
++
++			end=xsize;
++			const INT32 sprite_on=check_clip(&sprite_clip,start,&end);
++
++			for(INT32 pf=skip_layer_num;pf<5;pf++)
++			{
++				if(wrap[pf]==start)
+ 				{
+-					case 0: CULC_PIXMAP_POINTER(0)
+-					case 1: CULC_PIXMAP_POINTER(1)
+-					case 2: CULC_PIXMAP_POINTER(2)
+-					case 3: CULC_PIXMAP_POINTER(3)
+-					case 4: CULC_PIXMAP_POINTER(4)
++					src[pf]=line_t[pf]->src_s[y]-start;
++					tsrc[pf]=line_t[pf]->tsrc_s[y]-start;
+ 				}
+-			}
++				else if(wrap[pf]>start && wrap[pf]<end) end=wrap[pf];
+ 
+-			i++;
+-			if(draw_line_num[i]<0) break;
+-			if(draw_line_num[i]==y+1)
+-			{
+-				dsti0 += yadv;
+-				dstp0 += yadvp;
+-				y++;
+-				continue;
++				layer_on[pf]=check_clip(&clip[pf],start,&end);
++				if(layer_on[pf])
++				{
++					on_src[layers]=src[pf];
++					on_tsrc[layers]=tsrc[pf];
++					on_opaque[layers++]=m_dpix_lp[pf][0]==&dpix_1_noalpha;
++				}
+ 			}
+-			else
++
++			for(INT32 cx=start;cx<end;cx++)
+ 			{
+-				dsti0 += (draw_line_num[i]-y)*yadv;
+-				dstp0 += (draw_line_num[i]-y)*yadvp;
+-				y=draw_line_num[i];
++				const UINT8 pval=dstp[cx];
++				if(pval==0xff) continue;
++
++				if(pval==0) /* no sprite: the first layer with a pixel, unless it is blended */
++				{
++					INT32 l=0;
++					while(l<layers && !(on_tsrc[l][cx]&0xf0)) l++;
++					if(l==layers) {dsti[cx]=bgcolor;continue;}
++					if(on_opaque[l]) {dsti[cx]=clut[on_src[l][cx]];continue;}
++				}
++
++				m_pval=pval;
++				switch(skip_layer_num)
++				{
++					case 0: UPDATE_PIXMAP_SP(0) UPDATE_PIXMAP_LP(0)
++					case 1: UPDATE_PIXMAP_SP(1) UPDATE_PIXMAP_LP(1)
++					case 2: UPDATE_PIXMAP_SP(2) UPDATE_PIXMAP_LP(2)
++					case 3: UPDATE_PIXMAP_SP(3) UPDATE_PIXMAP_LP(3)
++					case 4: UPDATE_PIXMAP_SP(4) UPDATE_PIXMAP_LP(4)
++					case 5: UPDATE_PIXMAP_SP(5)
++							if(!bgcolor) {if(!(m_pval&0xf0)) {dsti[cx]=0;break;}}
++							else dpix_bg(bgcolor);
++							dsti[cx]=m_dval;
++				}
+ 			}
+ 		}
+ 	}
+ }
+-#undef GET_PIXMAP_POINTER
+-#undef CULC_PIXMAP_POINTER
+ 
+ static void visible_tile_check(
+ 						struct f3_playfield_line_inf *line_t,
+@@ -2775,8 +2736,9 @@ void TaitoF3DrawCommon(INT32 scanline_start)
+ 		sy_fix[4]=-sy_fix[4];
+ 	}
+ 
+-	memset (TaitoPriorityMap, 0, 1024 * 512);
+-	memset (output_bitmap, 0, 512 * 512 * sizeof(UINT32));
++	// sprites are clipped to max_x and max_y, inclusive
++	memset (TaitoPriorityMap, 0, 1024 * (max_y + 1));
++	memset (output_bitmap, 0, 512 * (max_y + 1) * sizeof(UINT32));
+ 
+ 	switch (sprite_lag) {
+ 		case 2: get_sprite_info((UINT16*)TaitoSpriteRamDelayed2); break;
+diff --git a/src/burn/drv/taito/taitof3_video.h b/src/burn/drv/taito/taitof3_video.h
+index b30abf3..3ebf0b8 100644
+--- a/src/burn/drv/taito/taitof3_video.h
++++ b/src/burn/drv/taito/taitof3_video.h
+@@ -20,6 +20,10 @@ extern UINT8 *tile_opaque_sp;
+ extern UINT8 *tile_opaque_pf[8];
+ extern UINT8 *dirty_tiles;
+ extern UINT8 dirty_tile_count[10];
++extern UINT8 dirty_vram_chars[0x100];
++extern UINT8 dirty_pixel_chars[0x800];
++extern INT32 drawn_vram_tiles[64 * 64];
++extern INT32 drawn_pixel_tiles[64 * 32];
+ 
+ extern void (*pPaletteUpdateCallback)(UINT16);
+ extern UINT8 TaitoF3PalRecalc;
