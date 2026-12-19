@@ -13,7 +13,7 @@ HOME="$USERDATA_PATH"
 cd "$HOME"
 echo "$PERF_LEVEL" > "$CPU_PATH"
 
-# the first start of a big neo geo or cps-3 game writes its decoded data here, the next ones map it instead of swapping
+# the first start of a big neo geo, cps-3 or pgm game writes its decoded data here, the next ones map it instead of swapping
 export FBA_CACHE_PATH="$USERDATA_PATH/.fba-cache"
 mkdir -p "$FBA_CACHE_PATH"
 NAME=$(basename "$ROM")

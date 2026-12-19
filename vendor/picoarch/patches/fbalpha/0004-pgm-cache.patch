@@ -1,0 +1,342 @@
+diff --git a/src/burn/drv/pgm/pgm_run.cpp b/src/burn/drv/pgm/pgm_run.cpp
+index 6ddcbd7..f941060 100644
+--- a/src/burn/drv/pgm/pgm_run.cpp
++++ b/src/burn/drv/pgm/pgm_run.cpp
+@@ -3,6 +3,7 @@
+ #include "v3021.h"
+ #include "ics2115.h"
+ #include "timer.h"
++#include "burn_cache.h"
+ 
+ UINT8 PgmJoy1[8] = {0,0,0,0,0,0,0,0};
+ UINT8 PgmJoy2[8] = {0,0,0,0,0,0,0,0};
+@@ -117,8 +118,15 @@ static INT32 pgmMemIndex()
+ 	return 0;
+ }
+ 
+-static INT32 pgmGetRoms(bool bLoad)
++// The types of the ROMs, in the lowest 4 bits of their nType
++#define PGM_ROM_TILE		(1 << 2)
++#define PGM_ROM_SPRMASK		(1 << 4)
++#define PGM_ROM_SOUND		(1 << 5)
++#define PGM_ROM_ALL			(~0)
++
++static INT32 pgmGetRoms(bool bLoad, INT32 nTypes = PGM_ROM_ALL)
+ {
++	INT32 nRet = 0;
+ 	INT32 kov2 = (strncmp(BurnDrvGetTextA(DRV_NAME), "kov2", 4) == 0) ? 1 : 0;
+ 
+ 	char* pRomName;
+@@ -140,6 +148,10 @@ static INT32 pgmGetRoms(bool bLoad)
+ 
+ 		BurnDrvGetRomInfo(&ri, i);
+ 
++		if (!(nTypes & (1 << (ri.nType & 0x0f)))) {
++			continue;
++		}
++
+ 		if ((ri.nType & BRF_PRG) && (ri.nType & 0x0f) == 1)
+ 		{
+ 			if (bLoad) {
+@@ -166,7 +178,7 @@ static INT32 pgmGetRoms(bool bLoad)
+ 		if ((ri.nType & BRF_GRA) && (ri.nType & 0x0f) == 2)
+ 		{
+ 			if (bLoad) {
+-				BurnLoadRom(PGMTileROMLoad, i, 1);
++				nRet |= BurnLoadRom(PGMTileROMLoad, i, 1);
+ 				PGMTileROMLoad += ri.nLen;
+ 			} else {
+ 				nPGMTileROMLen += ri.nLen;
+@@ -190,7 +202,7 @@ static INT32 pgmGetRoms(bool bLoad)
+ 					if ((PGMSPRMaskROMLoad - PGMSPRMaskROM) == 0x1000000) PGMSPRMaskROMLoad -= 0x100000;
+ 				}
+ 
+-				BurnLoadRom(PGMSPRMaskROMLoad, i, 1);
++				nRet |= BurnLoadRom(PGMSPRMaskROMLoad, i, 1);
+ 				PGMSPRMaskROMLoad += ri.nLen;
+ 			} else {
+ 				nPGMSPRMaskROMLen += ri.nLen;
+@@ -201,7 +213,7 @@ static INT32 pgmGetRoms(bool bLoad)
+ 		if ((ri.nType & BRF_SND) && (ri.nType & 0x0f) == 5)
+ 		{
+ 			if (bLoad) {
+-				BurnLoadRom(PGMSNDROMLoad, i, 1);
++				nRet |= BurnLoadRom(PGMSNDROMLoad, i, 1);
+ 				PGMSNDROMLoad += ri.nLen;
+ 			} else {
+ 				nPGMSNDROMLen += ri.nLen;
+@@ -255,7 +267,7 @@ static INT32 pgmGetRoms(bool bLoad)
+ 		if (nPGMExternalARMLen == 0) nPGMExternalARMLen = 0x200000;
+ 	}
+ 
+-	return 0;
++	return nRet;
+ }
+ 
+ static inline void pgmSynchroniseZ80(INT32 extra_cycles)
+@@ -589,27 +601,24 @@ static void expand_tile_gfx()
+ 	PGMTileROM = (UINT8*)realloc(PGMTileROM, 0x400000);
+ }
+ 
+-static void expand_colourdata()
++static void get_sprite_masks()
+ {
+-	// allocate 
+-	{
+-		INT32 needed = (nPGMSPRColROMLen / 2) * 3;
+-		nPGMSPRColMaskLen = 1;
+-		while (nPGMSPRColMaskLen < needed)
+-			nPGMSPRColMaskLen <<= 1;
+-
+-		needed = nPGMSPRMaskROMLen;
+-		nPGMSPRMaskMaskLen = 1;
+-		while (nPGMSPRMaskMaskLen < needed)
+-			nPGMSPRMaskMaskLen <<= 1;
+-		nPGMSPRMaskMaskLen-=1;
+-
+-		PGMSPRColROM = (UINT8*)BurnMalloc(nPGMSPRColMaskLen);
+-		nPGMSPRColMaskLen -= 1;
+-	}
++	INT32 needed = (nPGMSPRColROMLen / 2) * 3;
++	nPGMSPRColMaskLen = 1;
++	while (nPGMSPRColMaskLen < needed)
++		nPGMSPRColMaskLen <<= 1;
++	nPGMSPRColMaskLen -= 1;
++
++	needed = nPGMSPRMaskROMLen;
++	nPGMSPRMaskMaskLen = 1;
++	while (nPGMSPRMaskMaskLen < needed)
++		nPGMSPRMaskMaskLen <<= 1;
++	nPGMSPRMaskMaskLen-=1;
++}
+ 
+-	UINT8 *tmp = (UINT8*)BurnMalloc(nPGMSPRColROMLen);
+-	if (tmp == NULL) return;
++static INT32 load_colourdata(UINT8 *tmp)
++{
++	INT32 nRet = 0;
+ 
+ 	// load sprite color roms
+ 	{
+@@ -630,7 +639,7 @@ static void expand_colourdata()
+ 					PGMSPRColROMLoad -= 0x200000;
+ 				}
+ 
+-				BurnLoadRom(PGMSPRColROMLoad, i, 1);
++				nRet |= BurnLoadRom(PGMSPRColROMLoad, i, 1);
+ 				PGMSPRColROMLoad += ri.nLen;
+ 				prev_len = ri.nLen;
+ 
+@@ -652,18 +661,146 @@ static void expand_colourdata()
+ 		pgm_descramble_happy6_data(tmp, 0x800000 * 2);
+ 	}
+ 
+-	// convert from 3bpp packed
+-	for (INT32 cnt = 0; cnt < nPGMSPRColROMLen / 2; cnt++)
++	return nRet;
++}
++
++// convert from 3bpp packed
++static void unpack_colourdata(UINT8 *dst, const UINT8 *tmp, INT32 count)
++{
++	for (INT32 cnt = 0; cnt < count; cnt++)
+ 	{
+ 		UINT16 colpack = ((tmp[cnt*2]) | (tmp[cnt*2+1] << 8));
+-		PGMSPRColROM[cnt*3+0] = (colpack >> 0 ) & 0x1f;
+-		PGMSPRColROM[cnt*3+1] = (colpack >> 5 ) & 0x1f;
+-		PGMSPRColROM[cnt*3+2] = (colpack >> 10) & 0x1f;
++		dst[cnt*3+0] = (colpack >> 0 ) & 0x1f;
++		dst[cnt*3+1] = (colpack >> 5 ) & 0x1f;
++		dst[cnt*3+2] = (colpack >> 10) & 0x1f;
+ 	}
++}
++
++static void expand_colourdata()
++{
++	PGMSPRColROM = (UINT8*)BurnMalloc(nPGMSPRColMaskLen + 1);
++
++	UINT8 *tmp = (UINT8*)BurnMalloc(nPGMSPRColROMLen);
++	if (tmp == NULL) return;
++
++	load_colourdata(tmp);
++	unpack_colourdata(PGMSPRColROM, tmp, nPGMSPRColROMLen / 2);
+ 
+ 	BurnFree (tmp);
+ }
+ 
++#define PGM_CACHE_ID		"PGMCACHE"
++#define PGM_CACHE_VERSION	1								// raise it when the decoded data changes
++
++// The file: this header, the text tiles, the expanded tiles, the sound, the sprite masks, the sprite colours.
++// The masks and the sound have data behind them, as the games can read past both. A sprite's last row can read past the
++// colours, so the file ends with an empty page.
++struct PgmCacheHeader {
++	char szID[8];
++	UINT32 nVersion;
++	UINT32 nRomsCrc;
++	INT32 nTileSize;
++	INT32 nSoundSize;
++	INT32 nSprMaskSize;
++	INT32 nSprColSize;
++};
++
++#define PGM_TILE_SIZE		0x400000
++#define PGM_TILE_EXP_SIZE	((nPGMTileROMLen / 5) * 8)
++
++#define PGM_CACHE_TILE		BURN_CACHE_PAGE(sizeof(PgmCacheHeader))
++#define PGM_CACHE_TILE_EXP	(PGM_CACHE_TILE + PGM_TILE_SIZE)
++#define PGM_CACHE_SOUND		(PGM_CACHE_TILE_EXP + BURN_CACHE_PAGE(PGM_TILE_EXP_SIZE))
++#define PGM_CACHE_SPRMASK	(PGM_CACHE_SOUND + nPGMSNDROMLen)
++#define PGM_CACHE_SPRCOL	(PGM_CACHE_SPRMASK + BURN_CACHE_PAGE(nPGMSPRMaskROMLen))
++#define PGM_CACHE_SIZE		(PGM_CACHE_SPRCOL + nPGMSPRColMaskLen + 1 + 0x1000)
++
++static bool pgmCacheWriteTiles()
++{
++	PGMTileROM      = (UINT8*)BurnMalloc(nPGMTileROMLen);
++	PGMTileROMExp   = (UINT8*)BurnMalloc(PGM_TILE_EXP_SIZE);
++
++	bool bOK = PGMTileROM && PGMTileROMExp && BurnLoadRom(PGMTileROM, 0x80, 1) == 0 && pgmGetRoms(true, PGM_ROM_TILE) == 0;
++
++	if (bOK) {
++		expand_tile_gfx();
++		bOK = BurnCacheWrite(PGMTileROM, PGM_TILE_SIZE) && BurnCacheWrite(PGMTileROMExp, PGM_TILE_EXP_SIZE);
++	}
++
++	BurnFree (PGMTileROM);
++	BurnFree (PGMTileROMExp);
++
++	return bOK;
++}
++
++static bool pgmCacheWriteSound()
++{
++	ICSSNDROM	= (UINT8*)BurnMalloc(nPGMSNDROMLen);
++
++	bool bOK = ICSSNDROM && BurnLoadRom(ICSSNDROM, 0x81, 1) == 0 && pgmGetRoms(true, PGM_ROM_SOUND) == 0
++		&& BurnCacheWrite(ICSSNDROM, nPGMSNDROMLen);
++
++	BurnFree (ICSSNDROM);
++
++	return bOK;
++}
++
++static bool pgmCacheWriteSprMasks()
++{
++	PGMSPRMaskROM	= (UINT8*)BurnMalloc(nPGMSPRMaskROMLen);
++
++	bool bOK = PGMSPRMaskROM && pgmGetRoms(true, PGM_ROM_SPRMASK) == 0 && BurnCacheWrite(PGMSPRMaskROM, nPGMSPRMaskROMLen);
++
++	BurnFree (PGMSPRMaskROM);
++
++	return bOK;
++}
++
++static bool pgmCacheWriteSprCols()
++{
++	const INT32 nStep = 0x40000;							// of the 3 colours packed in 2 bytes
++	UINT8 *pPacked = (UINT8*)BurnMalloc(nPGMSPRColROMLen);
++	UINT8 *pPart = (UINT8*)BurnMalloc(nStep * 3);
++	INT32 nSize = PGM_CACHE_SIZE - PGM_CACHE_SPRCOL;
++
++	bool bOK = pPacked && pPart && load_colourdata(pPacked) == 0;
++
++	for (INT32 i = 0; bOK && nSize > 0; i += nStep, nSize -= nStep * 3) {
++		INT32 nCount = nPGMSPRColROMLen / 2 - i;			// empty after the last one
++		if (nCount > nStep) nCount = nStep;
++		if (nCount < nStep) memset(pPart, 0, nStep * 3);
++		unpack_colourdata(pPart, pPacked + i * 2, nCount);
++		bOK = BurnCacheWrite(pPart, nSize < nStep * 3 ? nSize : nStep * 3);
++	}
++
++	BurnFree (pPacked);
++	BurnFree (pPart);
++
++	return bOK;
++}
++
++// Maps the cache of the active game, and writes it first if there is none. Without one the game loads into memory.
++static void pgmCacheInit()
++{
++	PgmCacheHeader Header;
++
++	memset(&Header, 0, sizeof(Header));
++	memcpy(Header.szID, PGM_CACHE_ID, sizeof(Header.szID));
++	Header.nVersion = PGM_CACHE_VERSION;
++	Header.nRomsCrc = nBurnRomsCrc;
++	Header.nTileSize = nPGMTileROMLen;
++	Header.nSoundSize = nPGMSNDROMLen;
++	Header.nSprMaskSize = nPGMSPRMaskROMLen;
++	Header.nSprColSize = nPGMSPRColROMLen;
++
++	// one part after the other, as all of them don't fit into memory
++	if (BurnCacheOpen(&Header, sizeof(Header), PGM_CACHE_SIZE) == BURN_CACHE_NEW
++		&& !(pgmCacheWriteTiles() && pgmCacheWriteSound() && pgmCacheWriteSprMasks() && pgmCacheWriteSprCols()
++			&& BurnCacheMap(PGM_CACHE_SIZE) && BurnCacheFinish(true))) {
++		BurnCacheExit();
++	}
++}
++
+ static void ics2115_sound_irq(INT32 nState)
+ {
+ 	ZetSetIRQLine(0, nState);
+@@ -677,12 +814,23 @@ INT32 pgmInit()
+ 
+ 	pgmGetRoms(false);
+ 
+-	expand_colourdata();
+-
+-	PGMTileROM      = (UINT8*)BurnMalloc(nPGMTileROMLen);		// 8x8 Text Tiles + 32x32 BG Tiles
+-	PGMTileROMExp   = (UINT8*)BurnMalloc((nPGMTileROMLen / 5) * 8);	// Expanded 8x8 Text Tiles and 32x32 BG Tiles
+-	PGMSPRMaskROM	= (UINT8*)BurnMalloc(nPGMSPRMaskROMLen);
+-	ICSSNDROM	= (UINT8*)BurnMalloc(nPGMSNDROMLen);
++	get_sprite_masks();
++	pgmCacheInit();
++
++	if (pBurnCache) {
++		PGMTileROM	= pBurnCache + PGM_CACHE_TILE;
++		PGMTileROMExp	= pBurnCache + PGM_CACHE_TILE_EXP;
++		ICSSNDROM	= pBurnCache + PGM_CACHE_SOUND;
++		PGMSPRMaskROM	= pBurnCache + PGM_CACHE_SPRMASK;
++		PGMSPRColROM	= pBurnCache + PGM_CACHE_SPRCOL;
++	} else {
++		expand_colourdata();
++
++		PGMTileROM      = (UINT8*)BurnMalloc(nPGMTileROMLen);		// 8x8 Text Tiles + 32x32 BG Tiles
++		PGMTileROMExp   = (UINT8*)BurnMalloc(PGM_TILE_EXP_SIZE);	// Expanded 8x8 Text Tiles and 32x32 BG Tiles
++		PGMSPRMaskROM	= (UINT8*)BurnMalloc(nPGMSPRMaskROMLen);
++		ICSSNDROM	= (UINT8*)BurnMalloc(nPGMSNDROMLen);
++	}
+ 
+ 	pgmMemIndex();
+ 	INT32 nLen = MemEnd - (UINT8 *)0;
+@@ -690,13 +838,17 @@ INT32 pgmInit()
+ 	memset(Mem, 0, nLen);
+ 	pgmMemIndex();
+ 
+-	// load bios roms (68k bios loaded in reset routine)
+-	if (BurnLoadRom(PGMTileROM, 0x80, 1)) return 1;	// Bios Text and Tiles
+-	    BurnLoadRom(ICSSNDROM,  0x81, 1);	     	// Bios Intro Sounds
++	if (pBurnCache) {
++		pgmGetRoms(true, PGM_ROM_ALL & ~(PGM_ROM_TILE | PGM_ROM_SPRMASK | PGM_ROM_SOUND));
++	} else {
++		// load bios roms (68k bios loaded in reset routine)
++		if (BurnLoadRom(PGMTileROM, 0x80, 1)) return 1;	// Bios Text and Tiles
++		    BurnLoadRom(ICSSNDROM,  0x81, 1);	     	// Bios Intro Sounds
+ 
+-	pgmGetRoms(true);
++		pgmGetRoms(true);
+ 
+-	expand_tile_gfx();	// expand graphics
++		expand_tile_gfx();	// expand graphics
++	}
+ 
+ 	{
+ 		SekInit(0, 0x68000);											// Allocate 68000
+@@ -810,6 +962,7 @@ INT32 pgmExit()
+ 	BurnFree (PGMTileROMExp);
+ 	BurnFree (PGMSPRColROM);
+ 	BurnFree (PGMSPRMaskROM);
++	BurnCacheExit();
+ 
+ 	nPGM68KROMLen = 0;
+ 	nPGMTileROMLen = 0;
