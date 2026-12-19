@@ -1,0 +1,70 @@
+diff --git a/src/burn/drv/taito/taitof3_video.cpp b/src/burn/drv/taito/taitof3_video.cpp
+index bc3f84d..c138cff 100644
+--- a/src/burn/drv/taito/taitof3_video.cpp
++++ b/src/burn/drv/taito/taitof3_video.cpp
+@@ -14,7 +14,7 @@ UINT8 *TaitoF3LineRAM;
+ void (*pPaletteUpdateCallback)(UINT16) = NULL;
+ UINT8 TaitoF3PalRecalc;
+ 
+-static UINT16 *pal16 = NULL; // fast palette for 16bpp video emulation
++static UINT16 pal16[3][0x100]; // fast palette for 16bpp video emulation, one table for each of r, g and b, as one for all the colors takes 32 MB
+ 
+ UINT16 *bitmap_layer[10];
+ UINT8 *bitmap_flags[10];
+@@ -2710,13 +2710,13 @@ void TaitoF3VideoInit()
+ 	init_alpha_blend_func();
+ }
+ 
+-static void pal16_check_init()
++static void pal16_init()
+ {
+-	if (nBurnBpp < 3 && !pal16) {
+-		pal16 = (UINT16 *)BurnMalloc((1 << 24) * sizeof (UINT16));
+-
+-		for (INT32 i = 0; i < (1 << 24); i++) {
+-			pal16[i] = BurnHighCol(i / 0x10000, (i / 0x100) & 0xff, i & 0xff, 0);
++	if (nBurnBpp < 3) {
++		for (INT32 i = 0; i < 0x100; i++) {
++			pal16[0][i] = BurnHighCol(i, 0, 0, 0);
++			pal16[1][i] = BurnHighCol(0, i, 0, 0);
++			pal16[2][i] = BurnHighCol(0, 0, i, 0);
+ 		}
+ 	}
+ }
+@@ -2724,17 +2724,12 @@ static void pal16_check_init()
+ void TaitoF3VideoExit()
+ {
+ 	BurnFree (m_spritelist);
+-
+-	if (pal16) {
+-		BurnFree(pal16);
+-		pal16 = NULL;
+-	}
+ }
+ 
+ void TaitoF3DrawCommon(INT32 scanline_start)
+ {
+ 	if (TaitoF3PalRecalc) {
+-		pal16_check_init();
++		pal16_init();
+ 
+ 		for (INT32 i = 0; i < 0x8000; i+=4) {
+ 			pPaletteUpdateCallback(i);
+@@ -2828,7 +2823,7 @@ void TaitoF3DrawCommon(INT32 scanline_start)
+ 				if (nBurnBpp == 2) { // 16bpp
+ 					for (INT32 x = 0; x < nScreenWidth; x++, i++, dst += nBurnBpp)
+ 					{
+-						PutPix(dst, pal16[src[x]&((1<<24)-1)]);
++						PutPix(dst, pal16[0][(src[x] >> 16) & 0xff] | pal16[1][(src[x] >> 8) & 0xff] | pal16[2][src[x] & 0xff]);
+ 					}
+ 
+ 					src -= 512;
+@@ -2862,7 +2857,7 @@ void TaitoF3DrawCommon(INT32 scanline_start)
+ 				if (nBurnBpp == 2) { // 16bpp
+ 					for (INT32 x = 0; x < nScreenWidth; x++, i++, dst += nBurnBpp)
+ 					{
+-						PutPix(dst, pal16[src[x]&((1<<24)-1)]);
++						PutPix(dst, pal16[0][(src[x] >> 16) & 0xff] | pal16[1][(src[x] >> 8) & 0xff] | pal16[2][src[x] & 0xff]);
+ 					}
+ 
+ 					src += 512;
