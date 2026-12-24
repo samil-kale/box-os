@@ -40,7 +40,7 @@ void waitForWake(void) {
 		SDL_Delay(200);
 		if (can_poweroff && SDL_GetTicks()-sleep_ticks>=120000) { // increased to two minutes
 			if (isCharging_rt()) sleep_ticks += 60000; // check again in a minute
-			else powerOff();
+			else powerOff(exists(kAutoResumePath));
 		}
 	}
 	return;
@@ -186,12 +186,12 @@ int getAutosleepDelay(void) { // in ms, 0:never
 	return delays[GetAutoSleep()];
 }
 
-void powerOff(void) {
+void powerOff(int quicksaved) { // quicksaved:the game just wrote its quicksave
 	if (can_poweroff) {
 		putenv("SDL_FBCON_DONT_CLEAR=1");
 		char* msg;
-		if (isBatteryEmpty()) msg = exists(kAutoResumePath) ? "Battery low,\nquicksave created,\npowering off" : "Battery low,\npowering off";
-		else msg = exists(kAutoResumePath) ? "Quicksave created,\npowering off" : "Powering off";
+		if (isBatteryEmpty()) msg = quicksaved ? "Battery low,\nquicksave created,\npowering off" : "Battery low,\npowering off";
+		else msg = quicksaved ? "Quicksave created,\npowering off" : "Powering off";
 		SDL_Surface* screen = SDL_GetVideoSurface();
 		SDL_FillRect(screen, NULL, 0);
 		GFX_blitBodyCopy(screen, msg, 0,0,Screen.width,Screen.height);

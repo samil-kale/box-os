@@ -1059,6 +1059,7 @@ static int autoResume(void) {
 	// NOTE: bypasses recents
 
 	if (!exists(kAutoResumePath)) return 0;
+	if (isBatteryEmpty()) return 0; // the launcher powers off right away, the quicksave is resumed on the next start with enough charge
 	
 	char path[256];
 	getFile(kAutoResumePath, path, 256);
@@ -4645,7 +4646,7 @@ int main (int argc, char *argv[]) {
 		}
 
 		if (battery_empty || (power_start && now-power_start>=1000) || (Input_justReleased(kButtonSleep) && GetPowerButton())) {
-			powerOff();
+			powerOff(0);
 			// return 0; // we should never reach this point
 		}
 		if (Input_justPressed(kButtonSleep)) {

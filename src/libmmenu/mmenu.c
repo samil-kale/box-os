@@ -316,7 +316,7 @@ static void SystemRequest(MenuRequestState request, char* rom_path, AutoSave_t a
 		fauxSleep();
 		unlink(kAutoResumePath);
 	}
-	else powerOff();
+	else powerOff(1);
 }
 
 static void hideBattery(int hide) { // the system's SDL draws the battery at the top right when it's low or charging, where the menu's group and the setting are drawn
